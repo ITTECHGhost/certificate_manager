@@ -73,6 +73,7 @@ class PersonnelRepository(BaseRepository):
                 return None
             if verify_password(password_hash, stored):
                 log_activity(f"Offline authentication successful for '{username}'", "OK")
+                api_client.set_login(username, password_hash)   # token fetched when the link is back
                 result = dict(user)
                 result.pop("password_hash", None)
                 result["must_change_password"] = bool(result.get("must_change_password"))
@@ -90,6 +91,7 @@ class PersonnelRepository(BaseRepository):
                                    timeout=(3.0, 10.0), retry=False)
             if resp.status_code == 200:
                 result = resp.json()
+                api_client.set_login(username, password_hash, result.pop("token", None))
                 pull_mysql_to_sqlite_background()
                 return result
             elif resp.status_code == 401:

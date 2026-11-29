@@ -32,3 +32,4 @@ ollback_0007_official_rankings.sql`. Applied on the DEV laptop's MySQL after a m
   setup_server.bat runs it (backup first). New file folder C:\AppServ\feedback_images is made on
   the first upload. Scanned-order import now CREATES missing orders on the server (bulk_import
   order_date/order_semester/order_year), so the server must be updated before using it there.
+- **Login tokens** (DEV laptop, 2026-11-29, after 2.6.1): run `sql/migrations/0015_user_sessions.sql` on the SERVER (dev DB first, after a mysqldump). Until then logins work but get no token. app_keys.json `"token_enforce": false` = audit: `[token audit]` lines in the API log show calls without a token; switch to true only when a week of logs shows none from current laptops (older clients have no token and would get 401).

@@ -2,12 +2,14 @@
 import json as _json
 from typing import List, Any, Optional
 
-from fastapi import APIRouter, HTTPException, Depends
+from fastapi import APIRouter, HTTPException, Depends, Request
 from pydantic import BaseModel
 
 from deps import (logger, get_db, decode_db_value, execute_sp_fetchall, execute_sp_fetchone,
                   _set_must_change_password)
 from password_hashing import hash_password, verify_password, needs_upgrade, prepare_for_storage
+
+import user_sessions
 
 router = APIRouter()
 
@@ -188,7 +190,7 @@ def _is_disabled_with_right_password(conn, username: str, password: str) -> bool
 
 
 @router.post("/personnel/login")
-def authenticate_personnel(payload: LoginPayload, conn=Depends(get_db)):
+def authenticate_personnel(payload: LoginPayload, request: Request, conn=Depends(get_db)):
     # payload.password_hash carries the password the user typed (historic field name)
     try:
         row = _authenticate_user(conn, payload.username, payload.password_hash)
@@ -196,6 +198,7 @@ def authenticate_personnel(payload: LoginPayload, conn=Depends(get_db)):
             if _is_disabled_with_right_password(conn, payload.username, payload.password_hash):
                 raise HTTPException(status_code=403, detail="Account disabled")
             raise HTTPException(status_code=401, detail="Invalid username or password")
+        row["token"] = user_sessions.issue(conn, row["id"], request.client.host if request.client else None)
         return row
     except HTTPException:
         raise
@@ -204,12 +207,13 @@ def authenticate_personnel(payload: LoginPayload, conn=Depends(get_db)):
 
 
 @router.post("/api/login")
-def api_login(req: LoginRequest, conn=Depends(get_db)):
+def api_login(req: LoginRequest, request: Request, conn=Depends(get_db)):
     try:
         row = _authenticate_user(conn, req.username, req.password)
         if not row:
             raise HTTPException(status_code=401, detail="Invalid username or password")
-        return {"success": True, "user": row}
+        token = user_sessions.issue(conn, row["id"], request.client.host if request.client else None)
+        return {"success": True, "user": row, "token": token}
     except HTTPException:
         raise
     except Exception as exc:
@@ -225,7 +229,15 @@ class PasswordChangePayload(BaseModel):
 
 
 @router.put("/personnel/{person_id}/password")
-def change_personnel_password(person_id: int, payload: PasswordChangePayload, conn=Depends(get_db)):
+def change_personnel_password(person_id: int, payload: PasswordChangePayload, request: Request,
+                              conn=Depends(get_db)):
+    # Only the user themself or an admin (by login token). Audit mode only logs a stranger.
+    caller = getattr(request.state, "user", None)
+    if not caller or (caller["id"] != person_id and caller["role"] != "admin"):
+        if user_sessions.ENFORCE:
+            raise HTTPException(status_code=403, detail="Not allowed to change this password")
+        logger.warning(f"[token audit] password of personnel {person_id} changed by "
+                       f"{caller['id'] if caller else 'an unknown caller'} (would be refused when token_enforce=true)")
     cur = conn.cursor(dictionary=True, buffered=True)
     try:
         cur.execute("SELECT password_hash FROM personnel WHERE id = %s", (person_id,))
@@ -251,7 +263,8 @@ def change_personnel_password(person_id: int, payload: PasswordChangePayload, co
 
 
 @router.post("/api/logout")
-def logout():
+def logout(request: Request, conn=Depends(get_db)):
+    user_sessions.revoke(conn, user_sessions.bearer(request))
     return {"success": True, "message": "Logged out successfully"}
 
 

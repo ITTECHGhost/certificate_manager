@@ -127,6 +127,52 @@ async def app_key_guard(request: Request, call_next):
             request.state.app_name = app_name
     return await call_next(request)
 
+# ---------------------------------------------------------------------------
+# Login tokens (user_sessions.py): the server knows WHICH USER calls.
+# app_keys.json "token_enforce": false -> calls without a valid token are logged once per
+# address and path, true -> 401. Login, ping, CA cert, update/template downloads are exempt.
+# ---------------------------------------------------------------------------
+import user_sessions as _us  # noqa: E402
+from starlette.concurrency import run_in_threadpool  # noqa: E402
+
+_us.ENFORCE = bool(_json.load(open(APP_KEYS_FILE, encoding="utf-8-sig")).get("token_enforce", False))     if os.path.exists(APP_KEYS_FILE) else False
+TOKEN_EXEMPT_PATHS = APP_KEY_EXEMPT_PATHS | {"/api/login", "/personnel/login", "/api/logout", "/health/db"}
+_token_audit_seen: set = set()
+
+
+def _token_exempt(path: str) -> bool:
+    return path in TOKEN_EXEMPT_PATHS or path.endswith("version.json") or "/download" in path         or path.endswith("/manifest")
+
+
+def _lookup_user(token: str):
+    gen = get_db()
+    conn = next(gen)
+    try:
+        return _us.lookup(conn, token)
+    finally:
+        gen.close()
+
+
+@app.middleware("http")
+async def user_token_guard(request: Request, call_next):
+    request.state.user = None
+    path = request.url.path
+    if not _token_exempt(path):
+        token = _us.bearer(request)
+        user = await run_in_threadpool(_lookup_user, token) if token else None
+        if user is None:
+            if _us.ENFORCE:
+                return JSONResponse(status_code=401, content={"detail": "Sign in again (missing or expired login)"})
+            client = request.client.host if request.client else "?"
+            key = (client, path.split("/")[1] if "/" in path else path)
+            if key not in _token_audit_seen:
+                _token_audit_seen.add(key)
+                logger.warning(f"[token audit] {client} called {path} without a valid login token "
+                               f"(allowed; would be refused when token_enforce=true)")
+        request.state.user = user
+    return await call_next(request)
+
+
 # Database configuration, the connection pool and the shared helpers live in deps.py.
 # They are re-imported here so `from main import get_db` (routers/bulk_import.py) keeps working.
 from deps import (  # noqa: E402,F401

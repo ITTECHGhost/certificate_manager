@@ -282,6 +282,11 @@ class UserSessionState:
         except Exception:
             pass
 
+        try:
+            import api_client
+            api_client.clear_login()
+        except Exception:
+            pass
         self.emp_id = 1
         self.username = "admin"
         self.name_ar = "مدير النظام"

@@ -52,7 +52,74 @@ def _prepare(kwargs: dict) -> dict:
     return kwargs
 
 
+# --- Login token (server: user_sessions.py). Kept in memory only, never on disk. -----------
+# The password typed at login is also kept in memory so that, after an offline login or
+# when the server says the token expired, the client signs in again quietly (once a minute
+# at most) before the call — offline work and the upload queue keep working.
+_auth = {"token": None, "username": None, "password": None, "next_try": 0.0}
+_auth_lock = threading.Lock()
+_LOGIN_PATHS = ("/personnel/login", "/api/login", "/api/logout", "/ping", "/api/ca-cert")
+
+
+def set_login(username, password, token=None) -> None:
+    with _auth_lock:
+        _auth.update(username=username, password=password, token=token, next_try=0.0)
+
+
+def clear_login() -> None:
+    with _auth_lock:
+        _auth.update(token=None, username=None, password=None, next_try=0.0)
+
+
+def _quiet_login(base: str) -> None:
+    """Get a fresh token with the remembered password; failures wait a minute."""
+    import time
+    with _auth_lock:
+        if not _auth["username"] or time.time() < _auth["next_try"]:
+            return
+        _auth["next_try"] = time.time() + 60
+        user, pw = _auth["username"], _auth["password"]
+    try:
+        r = _session(False).request("POST", base + "/personnel/login",
+                                    json={"username": user, "password_hash": pw},
+                                    timeout=(3.0, 10.0), **_prepare({}))
+        token = r.json().get("token") if r.status_code == 200 else None
+    except Exception:
+        token = None
+    if token:
+        with _auth_lock:
+            _auth.update(token=token, next_try=0.0)
+
+
+def _with_token(url: str, kwargs: dict) -> None:
+    from urllib.parse import urlsplit
+    parts = urlsplit(url)
+    if parts.path.endswith(_LOGIN_PATHS):
+        return
+    if not _auth["token"] and _auth["username"]:
+        _quiet_login(f"{parts.scheme}://{parts.netloc}")
+    if _auth["token"]:
+        headers = dict(kwargs.get("headers") or {})
+        headers.setdefault("Authorization", f"Bearer {_auth['token']}")
+        kwargs["headers"] = headers
+
+
 def request(method: str, url: str, **kwargs) -> requests.Response:
+    """Send with the login token; on 401 (token expired) sign in quietly once and resend."""
+    _with_token(url, kwargs)
+    resp = _request(method, url, **dict(kwargs))
+    if resp.status_code == 401 and _auth["token"] and "Authorization" in (kwargs.get("headers") or {}):
+        with _auth_lock:
+            if kwargs["headers"]["Authorization"] == f"Bearer {_auth['token']}":
+                _auth.update(token=None, next_try=0.0)
+        kwargs["headers"].pop("Authorization", None)
+        _with_token(url, kwargs)
+        if "Authorization" in kwargs["headers"]:
+            resp = _request(method, url, **kwargs)
+    return resp
+
+
+def _request(method: str, url: str, **kwargs) -> requests.Response:
     """Send a request to the API through this thread's shared session.
     A request slower than SLOW_SECONDS (or one that fails) is written to the system log with
     its time and size, so a slow laptop's log shows where the waiting goes."""
