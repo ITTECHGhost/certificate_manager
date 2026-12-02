@@ -648,10 +648,13 @@ class IssuedCertificatesScreen:
                 if number_input is not None and not number:
                     UI.notify("اكتب رقم الوثيقة المكتوب باليد أولًا", type="negative")
                     return
+                issue_day = (date_input.value or "").strip() if date_input is not None else ""
+                UI.notify("جارٍ رفع الملف…", type="info")
                 name, data = await read_upload(e)
                 try:
                     out = await run.io_bound(idf.upload, cert_id, name, data, me, "signed",
-                                             replace_target["id"], certificate_number=number or None)
+                                             replace_target["id"], certificate_number=number or None,
+                                             issue_date=issue_day or None)
                 except Exception as err:
                     UI.notify(str(err), type="negative")
                     return
@@ -661,7 +664,9 @@ class IssuedCertificatesScreen:
                 if out.get("duplicate"):
                     UI.notify("الملف موجود مسبقًا", type="info")
                 elif out.get("archived"):
-                    UI.notify("أُرشفت الوثيقة: صارت نهائية وتاريخ إصدارها اليوم", type="positive")
+                    UI.notify(f"أُرشفت الوثيقة {row.get('certificate_number') or ''}: صارت نهائية "
+                              f"وتاريخ إصدارها {issue_day or 'اليوم'}", type="positive")
+                    dialog.close()
                 else:
                     UI.notify("حُفظ الملف في الأرشيف", type="positive")
                 await refresh()
@@ -669,6 +674,10 @@ class IssuedCertificatesScreen:
 
             # Archive only the final document: printed, signed, stamped, numbered and dated
             number_input = None
+            date_input = None
+            if not row.get("archived"):
+                from datetime import date as _date
+                date_input = UI.date_input("تاريخ الإصدار", value=_date.today().isoformat())
             if str(row.get("certificate_number") or "").strip() in ("", "—", "بلا رقم"):
                 with ui.row().classes("app-chip--warning w-full items-start gap-2 no-wrap rounded-lg p-3"):
                     ui.icon("info", size="20px").classes("shrink-0")

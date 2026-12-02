@@ -90,7 +90,7 @@ def test_first_signed_copy_archives_record(archive_dir):
     out = _add(conn)
     assert out["archived"] is True and conn.commits == 1
     sqls = _sqls(conn)
-    assert any("SET issue_date = CURDATE()" in s for s in sqls)
+    assert any("SET issue_date = %s" in s for s in sqls)
     assert any("kind = 'draft'" in s and "deleted_at = NOW()" in s for s in sqls)
     assert (archive_dir / YEAR / f"{out['sha256']}.pdf").read_bytes() == PDF
     assert not list(archive_dir.rglob("*.part"))

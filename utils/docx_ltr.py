@@ -1,0 +1,45 @@
+"""English certificates: make every paragraph and run left-to-right (2026-12-02).
+
+The English Word templates carried right-to-left marks (w:bidi on paragraphs, w:rtl on runs)
+and Arabic language (ar-IQ), so Word's PDF export flipped brackets: "(Pass)" came out as ")Pass(".
+force_ltr() removes those marks from a rendered .docx (body, headers, footers, styles) and sets
+the run language to en-US. Only English templates are passed through it.
+"""
+from docx import Document
+from docx.oxml.ns import qn
+
+_W_VAL = qn("w:val")
+_RTL_TAGS = (qn("w:rtl"), qn("w:bidi"), qn("w:rtlGutter"))
+
+
+def is_english_template(template_name: str) -> bool:
+    """Template names look like «year - Temp - En - male.docx»."""
+    parts = [p.strip().lower() for p in str(template_name or "").replace(".docx", "").split(" - ")]
+    return "en" in parts
+
+
+def _clean(root) -> int:
+    changed = 0
+    for el in list(root.iter(*_RTL_TAGS)):
+        el.getparent().remove(el)
+        changed += 1
+    for lang in root.iter(qn("w:lang")):
+        if lang.get(_W_VAL) != "en-US":
+            lang.set(_W_VAL, "en-US")
+            changed += 1
+    return changed
+
+
+def force_ltr(docx_path: str) -> int:
+    """Strip right-to-left marks from the saved document in place. Returns how many were changed."""
+    doc = Document(docx_path)
+    roots = [doc.element, doc.styles.element]
+    for section in doc.sections:
+        for part in (section.header, section.footer, section.first_page_header,
+                     section.first_page_footer, section.even_page_header, section.even_page_footer):
+            if not part.is_linked_to_previous:
+                roots.append(part._element)
+    changed = sum(_clean(r) for r in roots)
+    if changed:
+        doc.save(docx_path)
+    return changed

@@ -318,15 +318,8 @@ async def _read_files() -> None:
     if not STATE["xlsx"] or not STATE["zip"]:
         ui.notify("اختر ملف الاستمارة وملف الصور أولًا", type="warning")
         return
-    for key in ("issue", "expiry"):
-        if not _valid_date(STATE[key]):
-            ui.notify("اكتب تاريخ الإصدار وتاريخ الانتهاء بالشكل يوم/شهر/سنة", type="warning")
-            return
-    if STATE["issue1"] and not _valid_date(STATE["issue1"]):
-        ui.notify("تاريخ إصدار المرحلة الأولى غير صحيح (يوم/شهر/سنة)", type="warning")
-        return
-
     STATE["busy"] = True
+    ui.notify("جارٍ قراءة الملفات… قد يستغرق ذلك دقيقة", type="info")
     try:
         mk = _make_ids()
         stats: dict = {}
@@ -425,6 +418,8 @@ def _student_row(r: dict, src: str | None) -> None:
                      f"المرحلة: {r.get('stage') or '—'}").classes("app-caption")
             ui.label(f"تاريخ الميلاد: {r.get('dob') or '—'}  ·  الهاتف: {r.get('phone') or '—'}") \
                 .classes("app-caption")
+            ui.label(f"الرقم: {r.get('key') or '—'}  ·  صف الاستمارة: {r.get('row') or '—'}  ·  "
+                     f"ملف الصورة: {r.get('photo') or 'لا توجد'}").classes("app-caption").props("dir=auto")
             for p in r.get("problems") or []:
                 ui.label("• " + p).classes("text-red-600 text-sm")
         ui.button("تعديل", icon="edit", on_click=lambda r=r: _open_fix(r)).props("flat")
@@ -498,5 +493,7 @@ def build_student_ids_page() -> None:
             _WIDGETS["spinner"].set_visibility(STATE["busy"])
             _WIDGETS["generate"].set_enabled(not STATE["busy"])
 
+        ui.label("«إنشاء البطاقات» يصنع ملف PDF بحجم A4 (8 بطاقات في الصفحة: الوجوه الأمامية ثم الخلفية "
+                 "معكوسة للطباعة على الوجهين). افتحه واطبعه على A4 بمقياس 100% (الحجم الفعلي).")             .classes("app-caption")
         with ui.column().classes("w-full gap-2"):
             _table()

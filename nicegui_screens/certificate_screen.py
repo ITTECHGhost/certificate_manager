@@ -215,7 +215,7 @@ class CertificateScreen:
                             from datetime import datetime
                             today_str = datetime.now().strftime("%Y-%m-%d")
                             self.issue_date_input = UI.text_input(
-                                "تاريخ الإصدار",
+                                "تاريخ التنظيم",
                                 value=today_str
                             ).classes("w-full").props("readonly")
 
@@ -538,7 +538,7 @@ class CertificateScreen:
                 ("الوثيقة", self._format_template_options([tpl]).get(tpl) if tpl else ""),
                 ("رقم الوثيقة", cert_num),
                 ("إلى", (self.to_input.value or "").strip() or "من يهمه الأمر"),
-                ("تاريخ الإصدار", self.issue_date_input.value),
+                ("تاريخ التنظيم", self.issue_date_input.value),
                 ("يتضمن", "، ".join(included) or "لا شيء إضافي"),
                 ("المعدل", format_average(data.get("average"))),
             ])
@@ -1143,6 +1143,10 @@ class CertificateScreen:
             doc = DocxTemplate(tpl_path)
             doc.render(ctx)
             doc.save(out_file)
+            # English certificates: drop right-to-left marks so "(Pass)" is not exported as ")Pass("
+            from utils.docx_ltr import is_english_template, force_ltr
+            if is_english_template(tpl_name):
+                force_ltr(out_file)
 
             self.generated_file_path = out_file
             # Which template (and which copy of it) made this file: the PDF button reuses it only if unchanged

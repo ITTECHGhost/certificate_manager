@@ -142,7 +142,8 @@ def get_file(cert_id: int, file_id: int, conn=Depends(get_db)):
 @router.post("/{cert_id}")
 async def add_file(cert_id: int, file: UploadFile = File(...), kind: str = Form("signed"),
                    personnel_id: Optional[int] = Form(None), replace_id: Optional[int] = Form(None),
-                   conn=Depends(get_db), certificate_number: Optional[str] = Form(None)):
+                   conn=Depends(get_db), certificate_number: Optional[str] = Form(None),
+                   issue_date: Optional[str] = Form(None)):
     if kind not in KINDS:
         raise HTTPException(422, "Unknown file kind")
     if replace_id and kind != "signed":
@@ -177,6 +178,14 @@ async def add_file(cert_id: int, file: UploadFile = File(...), kind: str = Form(
             other = cur.fetchone()
             if other:
                 raise HTTPException(409, f"الرقم مستعمل للوثيقة {other['id']}")
+        issue_day = None   # «تاريخ الإصدار» typed at archiving; default today
+        if isinstance(issue_date, str) and issue_date.strip():
+            try:
+                issue_day = date.fromisoformat(str(issue_date).strip()[:10])
+            except ValueError:
+                raise HTTPException(400, "صيغة تاريخ الإصدار غير صحيحة")
+            if issue_day > date.today():
+                raise HTTPException(400, "تاريخ الإصدار لا يكون بعد اليوم")
         archiving = False
         if replace_id:
             cur.execute("SELECT id FROM issued_document_files WHERE id = %s AND certificate_id = %s "
@@ -193,7 +202,7 @@ async def add_file(cert_id: int, file: UploadFile = File(...), kind: str = Form(
         if dup and kind == "signed":
             return {"id": dup["id"], "duplicate": True, "sha256": sha}
         reprint = bool(dup)   # same draft printed again: only the print date moves
-        year = date.today().year if archiving else (int(cert.get("y") or 0) or date.today().year)
+        year = (issue_day or date.today()).year if archiving else (int(cert.get("y") or 0) or date.today().year)
         final = ARCHIVE_DIR / str(year) / f"{sha}.{ext}"
         tmp = final.with_name(final.name + ".part")
         new_id = dup["id"] if dup else None
@@ -217,7 +226,8 @@ async def add_file(cert_id: int, file: UploadFile = File(...), kind: str = Form(
                 cur.execute("UPDATE issued_certificates SET certificate_number = %s WHERE id = %s",
                             (new_number, cert_id))
             if archiving:
-                cur.execute("UPDATE issued_certificates SET issue_date = CURDATE() WHERE id = %s", (cert_id,))
+                cur.execute("UPDATE issued_certificates SET issue_date = %s WHERE id = %s",
+                            (issue_day or date.today(), cert_id))
                 cur.execute("UPDATE issued_document_files SET deleted_at = NOW(), deleted_by = %s "
                             "WHERE certificate_id = %s AND kind = 'draft' AND deleted_at IS NULL",
                             (personnel_id, cert_id))

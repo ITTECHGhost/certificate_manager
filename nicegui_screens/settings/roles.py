@@ -288,6 +288,7 @@ class RolesMixin:
 
                     all_pages_map = {
                         "home": ("الرئيسية", "home"),
+                        "student_ids": ("هويات الطلبة", "badge"),
                         "students": ("إدارة الطلاب والدرجات", "school"),
                         "orders": ("أوامر التخرج", "history_edu"),
                         "departments": ("إدارة الأقسام", "domain"),
@@ -556,6 +557,7 @@ class RolesMixin:
 
             all_pages_map = {
                 "home": ("الرئيسية", "home"),
+                "student_ids": ("هويات الطلبة", "badge"),
                 "students": ("إدارة الطلاب والدرجات", "school"),
                 "orders": ("أوامر التخرج", "history_edu"),
                 "departments": ("إدارة الأقسام", "domain"),

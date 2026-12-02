@@ -1,0 +1,34 @@
+"""English certificates lose their right-to-left marks so brackets don't flip in the PDF."""
+from docx import Document
+from docx.oxml import OxmlElement
+from docx.oxml.ns import qn
+
+from utils.docx_ltr import force_ltr, is_english_template
+
+
+def _rtl_doc(path):
+    doc = Document()
+    p = doc.add_paragraph()
+    p._p.get_or_add_pPr().append(OxmlElement("w:bidi"))
+    run = p.add_run("grade (Pass) and average (56.542)")
+    rpr = run._r.get_or_add_rPr()
+    rpr.append(OxmlElement("w:rtl"))
+    lang = OxmlElement("w:lang")
+    lang.set(qn("w:val"), "ar-IQ")
+    rpr.append(lang)
+    doc.save(path)
+
+
+def test_rtl_marks_removed_and_language_english(tmp_path):
+    path = str(tmp_path / "c.docx")
+    _rtl_doc(path)
+    assert force_ltr(path) >= 3
+    body = Document(path).element
+    assert not list(body.iter(qn("w:rtl"))) and not list(body.iter(qn("w:bidi")))
+    assert {e.get(qn("w:val")) for e in body.iter(qn("w:lang"))} == {"en-US"}
+    assert "(Pass)" in Document(path).paragraphs[0].text
+
+
+def test_only_english_templates():
+    assert is_english_template("year - Temp - En - male.docx")
+    assert not is_english_template("year - Temp - Ar - male.docx")
