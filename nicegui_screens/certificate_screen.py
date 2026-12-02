@@ -212,21 +212,6 @@ class CertificateScreen:
                             self.to_input.tooltip("اكتب أول الحروف لتظهر الجهات المستعملة سابقًا؛ زر الجدولة لاختيار الاقتراح")
 
                         with ui.column().classes("gap-3 min-w-0"):
-                            with ui.row().classes("w-full items-center gap-1 no-wrap"):
-                                init_cert_num = self.issued_cert_repo.get_next_number()
-                                self.cert_number_input = UI.text_input(
-                                    "رقم الوثيقة",
-                                    value=init_cert_num,
-                                    placeholder="مثال: 420/44"
-                                ).classes("flex-1 min-w-0")
-
-                                def _refresh_cert_number():
-                                    next_num = self.issued_cert_repo.get_next_number()
-                                    self.cert_number_input.value = next_num
-                                    UI.notify(f"الرقم المقترح: {next_num}", type="info")
-
-                                UI.icon_button("autorenew", "الرقم التالي المتاح", on_click=_refresh_cert_number)
-
                             from datetime import datetime
                             today_str = datetime.now().strftime("%Y-%m-%d")
                             self.issue_date_input = UI.text_input(
@@ -539,7 +524,7 @@ class CertificateScreen:
         data = self.student_full_data or {}
         self.review_container.clear()
         tpl = self.template_sel.value if self.template_sel else ""
-        cert_num = (self.cert_number_input.value or "").strip()
+        cert_num = ""  # printed without a number; staff write it by hand
         student_id = data.get("id") or data.get("student_id")
         included = [name for sw, name in (
             (self.sw_order, "الأمر الجامعي"), (self.sw_rank, "تسلسل التخرج"), (self.sw_summer, "التدريب الصيفي"),
@@ -852,8 +837,6 @@ class CertificateScreen:
         issue_date = rec.get("issue_date") or ""
         tpl_type = rec.get("template_type") or rec.get("template_file") or rec.get("template_name") or ""
 
-        if hasattr(self, "cert_number_input") and self.cert_number_input and cert_num:
-            self.cert_number_input.value = str(cert_num)
         if hasattr(self, "to_input") and self.to_input and to_title:
             self.to_input.value = str(to_title)
         if hasattr(self, "issue_date_input") and self.issue_date_input and issue_date:
@@ -957,7 +940,7 @@ class CertificateScreen:
             UI.notify(f"القالب غير موجود: {tpl_path}", type="negative")
             return False
 
-        cert_num = (self.cert_number_input.value or "").strip() if hasattr(self, "cert_number_input") else ""
+        cert_num = ""  # printed without a number; staff write it by hand
         student_id = self.student_full_data.get("id") or self.student_full_data.get("student_id")
 
         # Prepare options dictionary
@@ -1171,7 +1154,7 @@ class CertificateScreen:
                 if student_id:
                     to_title = (self.to_input.value or "").strip() or "من يهمه الأمر"
                     tpl_type = os.path.splitext(tpl_name)[0]
-                    cert_num = options.get("certificate_number") or ((self.cert_number_input.value or "").strip() if hasattr(self, "cert_number_input") else None)
+                    cert_num = options.get("certificate_number") or None
                     from nicegui_ui.state import app_session
                     u_id = getattr(app_session, "emp_id", None)
                     u_name = getattr(app_session, "name_ar", None) or getattr(app_session, "username", "Admin")

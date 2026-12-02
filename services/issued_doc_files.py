@@ -55,11 +55,13 @@ def get_file(cert_id: int, file_id: int) -> bytes:
 
 
 def upload(cert_id: int, name: str, data: bytes, personnel_id, kind: str = "signed",
-           replace_id=None) -> dict:
+           replace_id=None, certificate_number: str | None = None) -> dict:
     _need_online()
     form = {"kind": kind, "personnel_id": str(personnel_id or "")}
     if replace_id:
         form["replace_id"] = str(int(replace_id))
+    if certificate_number is not None:
+        form["certificate_number"] = certificate_number
     resp = api_client.post(f"{_base()}/{int(cert_id)}", files={"file": (name or "file", data)},
                            data=form, timeout=120.0)
     _check(resp, "تعذر رفع الملف")

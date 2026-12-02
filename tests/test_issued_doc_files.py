@@ -149,7 +149,7 @@ def test_no_issued_number_refused(archive_dir):
     conn = _Conn(one=[ADMIN, {"id": 3, "y": 2026, "certificate_number": None}])
     with pytest.raises(HTTPException) as e:
         _add(conn)
-    assert e.value.status_code == 409 and not _writes(conn) and not _files(archive_dir)
+    assert e.value.status_code == 400 and not _writes(conn) and not _files(archive_dir)
 
 
 def test_second_signed_copy_needs_replace():

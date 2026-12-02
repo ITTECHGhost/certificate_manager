@@ -429,7 +429,7 @@ class IssuedCertificatesScreen:
         return {
             "certificate_id": cert_id,
             "id": cert_id,
-            "certificate_number": r.get("certificate_number") or "—",
+            "certificate_number": r.get("certificate_number") or "بلا رقم",
             "student_name_ar": r.get("student_name_ar") or r.get("full_name_ar") or "—",
             "student_name_en": r.get("student_name_en") or r.get("full_name_en") or "",
             "student_id": r.get("student_id") or "—",
@@ -552,7 +552,7 @@ class IssuedCertificatesScreen:
             with ui.row().classes("app-dialog-actions items-center"):
                 UI.danger_icon_button("delete", "حذف القيد", on_click=_delete)
                 ui.space()
-                UI.ghost_button("الأرشيف", icon="inventory_2", on_click=_archive)
+                UI.ghost_button("أرشفة (رقم + نسخة موقعة)", icon="inventory_2", on_click=_archive)
                 if not archived:
                     if not docx_path:
                         UI.ghost_button("تنزيل المسودة من الخادم", icon="cloud_download", on_click=_fetch_draft)
@@ -576,8 +576,8 @@ class IssuedCertificatesScreen:
 
         with ui.dialog() as dialog, UI.card().classes("app-dialog gap-3").style("width: 720px"):
             with ui.row().classes("w-full items-center no-wrap gap-2"):
-                ui.label(f"أرشيف الوثيقة {row.get('certificate_number') or '—'} — "
-                         f"{row.get('student_name_ar') or ''}").classes("app-section-title")
+                title_lbl = ui.label(f"أرشيف الوثيقة {row.get('certificate_number') or '—'} — "
+                                     f"{row.get('student_name_ar') or ''}").classes("app-section-title")
                 ui.space()
                 UI.icon_button("close", "إغلاق", on_click=dialog.close, dense=True)
             holder = ui.column().classes("w-full gap-2")
@@ -644,13 +644,20 @@ class IssuedCertificatesScreen:
                                 file_row(it, old=True)
 
             async def on_upload(e):
+                number = (number_input.value or "").strip() if number_input is not None else ""
+                if number_input is not None and not number:
+                    UI.notify("اكتب رقم الوثيقة المكتوب باليد أولًا", type="negative")
+                    return
                 name, data = await read_upload(e)
                 try:
                     out = await run.io_bound(idf.upload, cert_id, name, data, me, "signed",
-                                             replace_target["id"])
+                                             replace_target["id"], certificate_number=number or None)
                 except Exception as err:
                     UI.notify(str(err), type="negative")
                     return
+                if number and not out.get("duplicate"):
+                    row["certificate_number"] = number
+                    title_lbl.set_text(f"أرشيف الوثيقة {number} — {row.get('student_name_ar') or ''}")
                 if out.get("duplicate"):
                     UI.notify("الملف موجود مسبقًا", type="info")
                 elif out.get("archived"):
@@ -661,18 +668,20 @@ class IssuedCertificatesScreen:
                 await self.load_data()   # the record moves from «المسودات» to «الوثائق الصادرة»
 
             # Archive only the final document: printed, signed, stamped, numbered and dated
-            if str(row.get("certificate_number") or "").strip() in ("", "—"):
+            number_input = None
+            if str(row.get("certificate_number") or "").strip() in ("", "—", "بلا رقم"):
                 with ui.row().classes("app-chip--warning w-full items-start gap-2 no-wrap rounded-lg p-3"):
                     ui.icon("info", size="20px").classes("shrink-0")
-                    ui.label("لا تُؤرشف الوثيقة قبل طباعتها وتوقيعها وختمها وإعطائها رقمًا صادرًا وتاريخًا."
+                    ui.label("لا تُؤرشف الوثيقة قبل طباعتها وتوقيعها وختمها. اكتب رقمها الصادر المكتوب باليد ثم ارفع النسخة."
                              ).classes("text-sm")
+                number_input = UI.text_input("رقم الوثيقة المكتوب باليد", placeholder="مثال: 420/44")
             else:
                 ui.label("ارفع النسخة بعد طباعتها وتوقيعها وختمها. أول نسخة موقعة تجعل الوثيقة نهائية "
                          "وتاريخ إصدارها يوم الرفع؛ بعدها يكون الرفع للاستبدال فقط (للمشرف)."
                          ).classes("app-caption")
-                clear_when_done(ui.upload(label="رفع النسخة الموقعة المختومة (PDF أو صورة)", auto_upload=True,
-                                          on_upload=on_upload).props('accept=".pdf,.jpg,.jpeg,.png" flat bordered'
-                                                                     ).classes("w-full"))
+            clear_when_done(ui.upload(label="رفع النسخة الموقعة المختومة (PDF أو صورة)", auto_upload=True,
+                                      on_upload=on_upload).props('accept=".pdf,.jpg,.jpeg,.png" flat bordered'
+                                                                 ).classes("w-full"))
             ui.timer(0.05, refresh, once=True)
         dialog.open()
 

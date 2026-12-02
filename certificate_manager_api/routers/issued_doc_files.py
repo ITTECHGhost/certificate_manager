@@ -142,7 +142,7 @@ def get_file(cert_id: int, file_id: int, conn=Depends(get_db)):
 @router.post("/{cert_id}")
 async def add_file(cert_id: int, file: UploadFile = File(...), kind: str = Form("signed"),
                    personnel_id: Optional[int] = Form(None), replace_id: Optional[int] = Form(None),
-                   conn=Depends(get_db)):
+                   conn=Depends(get_db), certificate_number: Optional[str] = Form(None)):
     if kind not in KINDS:
         raise HTTPException(422, "Unknown file kind")
     if replace_id and kind != "signed":
@@ -162,8 +162,21 @@ async def add_file(cert_id: int, file: UploadFile = File(...), kind: str = Form(
         cert = cur.fetchone()
         if not cert:
             raise HTTPException(404, "Issued document not found")
+        new_number = None   # number written by hand, typed at archiving (record had none)
         if kind == "signed" and not str(cert.get("certificate_number") or "").strip():
-            raise HTTPException(409, "The document has no issued number yet")
+            from routers.issued_certificates import _cert_number_parts
+            new_number = " ".join(str(certificate_number or "").split())
+            if not new_number:
+                raise HTTPException(400, "اكتب رقم الوثيقة المكتوب باليد")
+            parts = _cert_number_parts(new_number)
+            if not parts:
+                raise HTTPException(400, "صيغة الرقم غير صحيحة (مثال: 420/44)")
+            new_number = f"{parts[0]}/{parts[1]}"
+            cur.execute("SELECT id FROM issued_certificates WHERE certificate_number = %s AND id <> %s "
+                        "LIMIT 1", (new_number, cert_id))
+            other = cur.fetchone()
+            if other:
+                raise HTTPException(409, f"الرقم مستعمل للوثيقة {other['id']}")
         archiving = False
         if replace_id:
             cur.execute("SELECT id FROM issued_document_files WHERE id = %s AND certificate_id = %s "
@@ -200,6 +213,9 @@ async def add_file(cert_id: int, file: UploadFile = File(...), kind: str = Form(
                 new_id = cur.lastrowid
             if kind == "draft":
                 cur.execute("UPDATE issued_certificates SET printed_at = NOW() WHERE id = %s", (cert_id,))
+            if new_number:
+                cur.execute("UPDATE issued_certificates SET certificate_number = %s WHERE id = %s",
+                            (new_number, cert_id))
             if archiving:
                 cur.execute("UPDATE issued_certificates SET issue_date = CURDATE() WHERE id = %s", (cert_id,))
                 cur.execute("UPDATE issued_document_files SET deleted_at = NOW(), deleted_by = %s "
