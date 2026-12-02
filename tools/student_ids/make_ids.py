@@ -418,6 +418,290 @@ def is_first_stage(v):
     return "الاولى" in v or "الأولى" in v or "الأول" in v.split()[-1:] or v.strip() in ("1", "اولى", "أولى")
 
 
+IMG_EXT = (".jpg", ".jpeg", ".png", ".heic", ".webp")
+FIELDS = ("ts", "name", "name_en", "dob", "dept", "type", "address", "stage", "email", "phone")
+
+
+def _tup(row):
+    """row dict -> the list layout the check functions use (ts, ar, en, dob, dept, type, addr, stage, email, phone)"""
+    r = [row.get(k) for k in FIELDS]
+    r[3] = fmt_date(r[3])
+    return r
+
+
+def photo_names(zip_path):
+    """image file names inside the photos zip (sorted)"""
+    with zipfile.ZipFile(zip_path) as zf:
+        return sorted(n for n in zf.namelist() if not n.endswith("/") and n.lower().endswith(IMG_EXT))
+
+
+def thumbnail_data(data, size=160):
+    """photo bytes -> small JPEG bytes (grey square when the file cannot be read)"""
+    try:
+        img = ImageOps.exif_transpose(Image.open(io.BytesIO(data)))
+        img = img.convert("RGB")
+        img.thumbnail((size, size), Image.LANCZOS)
+    except Exception:
+        img = Image.new("RGB", (size, size), (220, 220, 220))
+    buf = io.BytesIO()
+    img.save(buf, "JPEG", quality=80)
+    return buf.getvalue()
+
+
+def thumbnail(zip_path, name, size=160):
+    """JPEG bytes of one photo from the zip"""
+    with zipfile.ZipFile(zip_path) as zf:
+        return thumbnail_data(zf.read(name), size)
+
+
+def _manual_file(manual_dir, sid, email):
+    for f in glob.glob(os.path.join(manual_dir, "*")):
+        if os.path.splitext(os.path.basename(f))[0].strip().lower() in (sid, email):
+            return f
+    return None
+
+
+def load(xlsx_path, zip_path, data_dir, check_photos=True, stats=None):
+    """Read the form sheet + photos zip -> one dict per student (latest submission).
+    keys: key, skey, row (excel row), zip, ts (datetime), name, name_en, dob (text), dept, type,
+    address, stage, email, phone, photo (zip name or None), photo_label, manual_photo (path or None),
+    photo_bytes (None; set by the UI for an uploaded photo), score (0..1), problems [Arabic],
+    suggested [zip file names, only when no photo]. check_photos=False skips the photo checks (fast).
+    stats (dict, optional) receives dups (older submissions dropped) and total."""
+    out = os.path.join(data_dir, "output")
+    os.makedirs(os.path.join(out, "cards"), exist_ok=True)
+    manual = os.path.join(data_dir, "manual_photos")
+    os.makedirs(manual, exist_ok=True)
+
+    ws = openpyxl.load_workbook(xlsx_path).active
+    cols = find_cols(next(ws.iter_rows(max_row=1, values_only=True)))
+    if cols[8] is None:
+        print("  ! no 'Email address' column - students told apart by Arabic name")
+    rows = [[r[c] if c is not None else None for c in cols]
+            for r in ws.iter_rows(min_row=2, values_only=True)]
+    xrow = [i + 2 for i, r in enumerate(ws.iter_rows(min_row=2, values_only=True)) if r[cols[0]] and r[cols[1]]]
+    rows = [r for r in rows if r[0] and r[1]]
+
+    with zipfile.ZipFile(zip_path) as zf:
+        znames = set(zf.namelist())
+        issued = read_issued(os.path.join(out, "report.xlsx"), os.path.join(out, "issued.csv"))
+        for r in rows:
+            clean_names(r)
+
+        # who is who: same email, or the same Arabic name as an earlier submission / issued card
+        names = {norm(x["name"]): em for em, x in issued.items() if x.get("name")}
+        sid = {}
+        for i in sorted(range(len(rows)), key=lambda i: rows[i][0]):
+            r = rows[i]
+            em = str(r[8] or "").strip().lower()
+            nm = norm(r[1])
+            if em and em in issued:
+                sid[i] = em
+            elif nm in names:
+                sid[i] = names[nm]  # same student, other email / no email
+            else:
+                sid[i] = em or " ".join(str(r[1]).split())
+            names.setdefault(nm, sid[i])
+
+        # corrections typed by staff (by the student's email)
+        for em, n, val in read_corrections(os.path.join(data_dir, "corrections.xlsx")):
+            for i, r in enumerate(rows):
+                if sid[i] == em or str(r[8] or "").strip().lower() == em:
+                    r[n] = val
+                    if n in (1, 2):
+                        clean_names(r)
+
+        # photo matches: saved by submission (student + time); edited/kept ones win, new rows matched
+        def skey(i):
+            return f"{sid[i]}|{rows[i][0]:%Y-%m-%d %H:%M:%S}"
+        mcsv = os.path.join(out, "matches.csv")
+        saved = {m["key"]: m["photo"] for m in read_csv(mcsv) if m.get("key") and m.get("photo") in znames}
+        # photos already on other students' cards are never matched again
+        mine = {sid[i] for i in range(len(rows))}
+        taken = {x.get("photo") for em, x in issued.items() if em not in mine and x.get("photo")}
+        auto = match_photos(rows, zf, taken)
+        if rows and len(auto) < len(rows) * 0.5:
+            # most rows have no photo: probably the zip of another form -> trust name matches only
+            print(f"  ! only {len(auto)} of {len(rows)} students found a photo - is this the right zip"
+                  " for this sheet? (only photos whose name fits are used)")
+            auto = {i: n for i, n in auto.items() if match_score(rows[i], n) >= 0.6}
+        matches = {i: saved.get(skey(i)) or auto.get(i, "") for i in range(len(rows))}
+        write_csv(mcsv, ["key", "name", "photo"],
+                  [[skey(i), r[1], matches[i]] for i, r in enumerate(rows)])
+        used = set(matches.values())
+
+        def candidates(r):
+            first = norm(str(r[1]).split()[0]) if str(r[1]).split() else ""
+
+            def score(n):  # same first name counts too (photo sent from a relative's account)
+                s = match_score(r, n)
+                up = uploader_of(n).split()
+                return max(s, 0.6) if up and first and norm(up[0]) == first else s
+            sc = sorted(((score(n), n) for n in znames
+                         if n not in used and n not in taken and not n.endswith("/")), reverse=True)
+            return [n for s, n in sc[:3] if s >= 0.4]
+
+        # one row per student: the latest submission
+        latest = {}
+        for i, r in enumerate(rows):
+            if sid[i] not in latest or r[0] >= rows[latest[sid[i]]][0]:
+                latest[sid[i]] = i
+
+        result, dups = [], 0
+        for i, r in enumerate(rows):
+            if latest[sid[i]] != i:
+                dups += 1
+                continue
+            mp = _manual_file(manual, sid[i], str(r[8] or "").strip().lower())
+            name = matches[i]
+            if not name:  # an earlier submission of the same student
+                prev = [matches[j] for j in range(len(rows)) if sid[j] == sid[i] and matches[j]]
+                name = prev[-1] if prev else ""
+            data, label = None, ""
+            if mp:
+                label = f"manual:{os.path.basename(mp)}:{os.path.getmtime(mp):.0f}"
+                if check_photos:
+                    with open(mp, "rb") as fh:
+                        data = fh.read()
+            elif name:
+                label = name
+                if check_photos:
+                    data = zf.read(name)
+            why = check_data(r)
+            if check_photos:
+                why += check_photo(data)[1]
+            row = dict(zip(FIELDS, r))
+            row["dob"] = fmt_date(r[3])
+            for k in ("name", "name_en", "dept", "type", "address", "stage", "email", "phone"):
+                row[k] = "" if row[k] is None else str(row[k]).strip() if k != "name" else row[k]
+            row.update(key=sid[i], skey=skey(i), row=xrow[i], zip=zip_path,
+                       photo=name or None, photo_label=label, manual_photo=mp, photo_bytes=None,
+                       score=1.0 if mp else (match_score(r, name) if name else 0.0),
+                       problems=why, suggested=candidates(r) if not (name or mp) else [])
+            result.append(row)
+    if stats is not None:
+        stats.update(dups=dups, total=len(rows))
+    return result
+
+
+def recheck(row):
+    """problems [Arabic] of one row after the user edited it (data + chosen photo)"""
+    data, _ = _photo_data(row, {})
+    return check_data(_tup(row)) + check_photo(data)[1]
+
+
+def _photo_data(row, zips):
+    """(bytes or None, label): uploaded photo, then manual_photos file, then the chosen zip photo"""
+    if row.get("photo_bytes"):
+        return row["photo_bytes"], "upload:" + __import__("hashlib").md5(row["photo_bytes"]).hexdigest()[:8]
+    mp = row.get("manual_photo")
+    if mp and os.path.exists(mp):
+        with open(mp, "rb") as fh:
+            return fh.read(), f"manual:{os.path.basename(mp)}:{os.path.getmtime(mp):.0f}"
+    n = row.get("photo")
+    if n and row.get("zip"):
+        if row["zip"] not in zips:
+            zips[row["zip"]] = zipfile.ZipFile(row["zip"])
+        return zips[row["zip"]].read(n), n
+    return None, ""
+
+
+def _img(x):
+    return x.convert("RGB") if isinstance(x, Image.Image) else Image.open(x).convert("RGB")
+
+
+def render(rows, issue, issue1, expiry, data_dir, out_dir, front, back, only_new=False):
+    """Make the cards of `rows` (dicts from load(), maybe edited: fields, photo, photo_bytes).
+    Rows that still have problems are listed in report.xlsx, not drawn. only_new=True (CLI) skips
+    students whose card is already made with the same data. front/back = PIL image or file path.
+    Returns dict(pdf, report, new_dir, made, already, failed, problems)."""
+    front, back = _img(front), _img(back)
+    cards_dir = os.path.join(out_dir, "cards")
+    os.makedirs(cards_dir, exist_ok=True)
+    report = os.path.join(out_dir, "report.xlsx")
+    issued = read_issued(report, os.path.join(out_dir, "issued.csv"))
+    issue1 = issue1 or issue
+    stamp = datetime.now().strftime("%Y-%m-%d_%H-%M")
+    new_dir = os.path.join(out_dir, f"new_{stamp}")
+    new_cards, new_rows, problems, already = [], [], [], 0
+    zips = {}
+    try:
+        for row in rows:
+            r, sid = _tup(row), row["key"]
+            old = issued.get(sid)
+            data, plabel = _photo_data(row, zips)
+            iss = issue1 if is_first_stage(r[7]) else issue
+            sig = __import__("hashlib").md5(repr([r[1], r[2], fmt_date(r[3]), r[4], r[5], r[6], r[7],
+                                                  plabel, iss, expiry]).encode()).hexdigest()[:12]
+            if only_new and old:
+                have = old.get("card") and os.path.exists(os.path.join(cards_dir, old["card"]))
+                if have and old.get("sig") == sig:
+                    already += 1  # same data as the card already made
+                    continue
+                if have and not old.get("sig") and old.get("submitted") == f"{r[0]:%Y-%m-%d %H:%M:%S}":
+                    old["sig"] = sig  # card from an older version of this tool, nothing changed
+                    already += 1
+                    continue
+            img, why = check_photo(data)
+            why = check_data(r) + why
+            if why:
+                note = " (لديه هوية سابقة)" if old else ""
+                problems.append((row.get("row"), r[1], r[8], r[9], "؛ ".join(why) + note,
+                                 "\n".join(os.path.basename(n) for n in row.get("suggested", []))
+                                 if "لم يتم العثور" in why[-1] else ""))
+                continue
+            card = front.copy()
+            d = ImageDraw.Draw(card)
+            vals = [(r[1], True), (r[2], False), (fmt_date(r[3]), False),
+                    ((r[6] or "").strip(), True), (iss, False), (expiry, False)]
+            for box, (v, is_ar) in zip(BOXES, vals):
+                draw_in(d, box, v, is_ar)
+            draw_in(d, DEPT_BOX, (r[4] or "").strip(), True, fill="white", size=36)
+            draw_in(d, TYPE_BOX, (r[5] or "").strip(), True, fill="white", size=36)
+            stage = str(r[7] or "").strip()
+            if stage:
+                stage = stage if "المرحلة" in stage else f"المرحلة {stage}"
+                draw_in(d, STAGE_BOX, stage, True, fill=STAGE_COLOR, size=32, align="center")
+            card.paste(cover(img, PHOTO[2] - PHOTO[0], PHOTO[3] - PHOTO[1]), PHOTO[:2])
+            safe = "".join(c for c in r[2] if c.isalnum() or c == " ").strip() or f"row{row.get('row')}"
+            fname = f"{safe} - {sid.split('@')[0]}.png"
+            if old and old.get("card") and old["card"] != fname and \
+                    os.path.exists(os.path.join(cards_dir, old["card"])):
+                os.remove(os.path.join(cards_dir, old["card"]))  # replaced by the newer data
+            card.save(os.path.join(cards_dir, fname))
+            os.makedirs(new_dir, exist_ok=True)
+            card.save(os.path.join(new_dir, fname))
+            new_cards.append(card)
+            new_rows.append((r[1], r[8], r[7], "تحديث" if old else "جديد", fname))
+            issued[sid] = {"email": sid, "name": r[1], "name_en": r[2], "phone": r[9],
+                           "stage": r[7], "dept": r[4], "type": r[5],
+                           "submitted": f"{r[0]:%Y-%m-%d %H:%M:%S}", "sig": sig,
+                           "card": fname, "made": stamp, "photo": plabel}
+    finally:
+        for z in zips.values():
+            z.close()
+
+    pdf = None
+    if new_cards:
+        pdf = os.path.join(new_dir, "cards_print.pdf")
+        make_pdf(new_cards, back, pdf)
+    write_report(report, issued, problems, new_rows)
+    for f in ("issued.csv", "problems.xlsx"):  # replaced by report.xlsx
+        if os.path.exists(os.path.join(out_dir, f)):
+            os.replace(os.path.join(out_dir, f), os.path.join(out_dir, f + ".old"))
+    if not only_new:  # keep the photo choices made in the UI for the next load()
+        mcsv = os.path.join(out_dir, "matches.csv")
+        chosen = {row["skey"]: row["photo"] for row in rows if row.get("skey") and row.get("photo")}
+        saved = read_csv(mcsv)
+        if saved and chosen:
+            for m in saved:
+                if m.get("key") in chosen:
+                    m["photo"] = chosen[m["key"]]
+            write_csv(mcsv, ["key", "name", "photo"], [[m["key"], m["name"], m["photo"]] for m in saved])
+    return dict(pdf=pdf, report=report, new_dir=new_dir if new_cards else None,
+                made=len(new_cards), already=already, failed=len(problems), problems=problems)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--data", default=DATA, help="folder with front/back, corrections, output")
@@ -430,8 +714,7 @@ def main():
 
     def n_images(z):  # the photos zip is the one with the most images
         try:
-            return sum(1 for n in zipfile.ZipFile(z).namelist()
-                       if n.lower().endswith((".jpg", ".jpeg", ".png", ".heic", ".webp")))
+            return sum(1 for n in zipfile.ZipFile(z).namelist() if n.lower().endswith(IMG_EXT))
         except zipfile.BadZipFile:
             return -1
     if not a.xlsx:
@@ -449,171 +732,20 @@ def main():
         a.issue1 = input("Issue date for FIRST stage (Enter = same): ").strip() or a.issue
     if not a.expiry:
         a.expiry = input("Expiry date (e.g. 01/10/2027): ").strip()
-    xlsx, zpath = a.xlsx, a.zip
 
     front = Image.open(newest(a.data, "front.*")).convert("RGB")
     back = Image.open(newest(a.data, "back.*")).convert("RGB")
-    print("sheet :", os.path.basename(xlsx))
-    print("photos:", os.path.basename(zpath))
-    out = os.path.join(a.data, "output")
-    os.makedirs(os.path.join(out, "cards"), exist_ok=True)
-    manual = os.path.join(a.data, "manual_photos")
-    os.makedirs(manual, exist_ok=True)
-
-    ws = openpyxl.load_workbook(xlsx).active
-    cols = find_cols(next(ws.iter_rows(max_row=1, values_only=True)))
-    if cols[8] is None:
-        print("  ! no 'Email address' column - students told apart by Arabic name")
-    rows = [[r[c] if c is not None else None for c in cols]
-            for r in ws.iter_rows(min_row=2, values_only=True)]
-    rows = [r for r in rows if r[0] and r[1]]
-    zf = zipfile.ZipFile(zpath)
-    znames = set(zf.namelist())
-
-    report = os.path.join(out, "report.xlsx")
-    issued = read_issued(report, os.path.join(out, "issued.csv"))
-
-    for r in rows:
-        clean_names(r)
-
-    # who is who: same email, or the same Arabic name as an earlier submission / issued card
-    names = {norm(x["name"]): em for em, x in issued.items() if x.get("name")}
-    sid = {}
-    for i in sorted(range(len(rows)), key=lambda i: rows[i][0]):
-        r = rows[i]
-        em = str(r[8] or "").strip().lower()
-        nm = norm(r[1])
-        if em and em in issued:
-            sid[i] = em
-        elif nm in names:
-            sid[i] = names[nm]  # same student, other email / no email
-        else:
-            sid[i] = em or " ".join(str(r[1]).split())
-        names.setdefault(nm, sid[i])
-
-    # corrections typed by staff (by the student's email)
-    for em, n, val in read_corrections(os.path.join(a.data, "corrections.xlsx")):
-        for i, r in enumerate(rows):
-            if sid[i] == em or str(r[8] or "").strip().lower() == em:
-                r[n] = val
-                if n in (1, 2):
-                    clean_names(r)
-
-    # photo matches: saved by submission (student + time); edited/kept ones win, new rows matched
-    def skey(i):
-        return f"{sid[i]}|{rows[i][0]:%Y-%m-%d %H:%M:%S}"
-    mcsv = os.path.join(out, "matches.csv")
-    saved = {m["key"]: m["photo"] for m in read_csv(mcsv) if m.get("key") and m.get("photo") in znames}
-    # photos already on other students' cards are never matched again
-    mine = {sid[i] for i in range(len(rows))}
-    taken = {x.get("photo") for em, x in issued.items() if em not in mine and x.get("photo")}
-    auto = match_photos(rows, zf, taken)
-    if rows and len(auto) < len(rows) * 0.5:
-        # most rows have no photo: probably the zip of another form -> trust name matches only
-        print(f"  ! only {len(auto)} of {len(rows)} students found a photo - is this the right zip"
-              " for this sheet? (only photos whose name fits are used)")
-        auto = {i: n for i, n in auto.items() if match_score(rows[i], n) >= 0.6}
-    matches = {i: saved.get(skey(i)) or auto.get(i, "") for i in range(len(rows))}
-    write_csv(mcsv, ["key", "name", "photo"],
-              [[skey(i), r[1], matches[i]] for i, r in enumerate(rows)])
-    used = set(matches.values())
-
-    def photo(i):
-        """(bytes, label) - manual_photos\\<email>.jpg wins, then the match, then an earlier one"""
-        for f in glob.glob(os.path.join(manual, "*")):
-            if os.path.splitext(os.path.basename(f))[0].strip().lower() in (
-                    sid[i], str(rows[i][8] or "").strip().lower()):
-                with open(f, "rb") as fh:
-                    return fh.read(), f"manual:{os.path.basename(f)}:{os.path.getmtime(f):.0f}"
-        if matches[i]:
-            return zf.read(matches[i]), matches[i]
-        prev = [matches[j] for j in range(len(rows)) if sid[j] == sid[i] and matches[j]]
-        return (zf.read(prev[-1]), prev[-1]) if prev else (None, "")
-
-    def candidates(r):
-        first = norm(str(r[1]).split()[0]) if str(r[1]).split() else ""
-
-        def score(n):  # same first name counts too (photo sent from a relative's account)
-            s = match_score(r, n)
-            up = uploader_of(n).split()
-            return max(s, 0.6) if up and first and norm(up[0]) == first else s
-        sc = sorted(((score(n), n) for n in znames
-                     if n not in used and n not in taken and not n.endswith("/")), reverse=True)
-        return "\n".join(os.path.basename(n) for s, n in sc[:3] if s >= 0.4)
-
-    # one row per student: the latest submission
-    latest = {}
-    for i, r in enumerate(rows):
-        if sid[i] not in latest or r[0] >= rows[latest[sid[i]]][0]:
-            latest[sid[i]] = i
-
-    stamp = datetime.now().strftime("%Y-%m-%d_%H-%M")
-    new_dir = os.path.join(out, f"new_{stamp}")
-    new_cards, new_rows, problems, dups, already = [], [], [], 0, 0
-    for i, r in enumerate(rows):
-        if latest[sid[i]] != i:
-            dups += 1
-            continue
-        old = issued.get(sid[i])
-        data, plabel = photo(i)
-        first = is_first_stage(r[7])
-        issue = a.issue1 if first else a.issue
-        sig = __import__("hashlib").md5(repr([r[1], r[2], fmt_date(r[3]), r[4], r[5], r[6], r[7],
-                                              plabel, issue, a.expiry]).encode()).hexdigest()[:12]
-        if old and old.get("sig") == sig and os.path.exists(os.path.join(out, "cards", old["card"])):
-            already += 1  # same data as the card already made
-            continue
-        if old and not old.get("sig") and old.get("submitted") == f"{r[0]:%Y-%m-%d %H:%M:%S}" \
-                and os.path.exists(os.path.join(out, "cards", old["card"])):
-            old["sig"] = sig  # card from an older version of this tool, nothing changed
-            already += 1
-            continue
-        img, why = check_photo(data)
-        why = check_data(r) + why
-        if why:
-            note = " (لديه هوية سابقة)" if old else ""
-            problems.append((i + 2, r[1], r[8], r[9], "؛ ".join(why) + note,
-                             candidates(r) if "لم يتم العثور" in why[-1] else ""))
-            continue
-        card = front.copy()
-        d = ImageDraw.Draw(card)
-        vals = [(r[1], True), (r[2], False), (fmt_date(r[3]), False),
-                ((r[6] or "").strip(), True), (issue, False), (a.expiry, False)]
-        for box, (v, is_ar) in zip(BOXES, vals):
-            draw_in(d, box, v, is_ar)
-        draw_in(d, DEPT_BOX, (r[4] or "").strip(), True, fill="white", size=36)
-        draw_in(d, TYPE_BOX, (r[5] or "").strip(), True, fill="white", size=36)
-        stage = str(r[7] or "").strip()
-        if stage:
-            stage = stage if "المرحلة" in stage else f"المرحلة {stage}"
-            draw_in(d, STAGE_BOX, stage, True, fill=STAGE_COLOR, size=32, align="center")
-        card.paste(cover(img, PHOTO[2] - PHOTO[0], PHOTO[3] - PHOTO[1]), PHOTO[:2])
-        safe = "".join(c for c in r[2] if c.isalnum() or c == " ").strip() or f"row{i + 2}"
-        fname = f"{safe} - {sid[i].split('@')[0]}.png"
-        if old and old.get("card") and old["card"] != fname and \
-                os.path.exists(os.path.join(out, "cards", old["card"])):
-            os.remove(os.path.join(out, "cards", old["card"]))  # replaced by the newer data
-        card.save(os.path.join(out, "cards", fname))
-        os.makedirs(new_dir, exist_ok=True)
-        card.save(os.path.join(new_dir, fname))
-        new_cards.append(card)
-        new_rows.append((r[1], r[8], r[7], "تحديث" if old else "جديد", fname))
-        issued[sid[i]] = {"email": sid[i], "name": r[1], "name_en": r[2], "phone": r[9],
-                          "stage": r[7], "dept": r[4], "type": r[5],
-                          "submitted": f"{r[0]:%Y-%m-%d %H:%M:%S}", "sig": sig,
-                          "card": fname, "made": stamp, "photo": plabel}
-
-    if new_cards:
-        make_pdf(new_cards, back, os.path.join(new_dir, "cards_print.pdf"))
-    write_report(report, issued, problems, new_rows)
-    for f in ("issued.csv", "problems.xlsx"):  # replaced by report.xlsx
-        if os.path.exists(os.path.join(out, f)):
-            os.replace(os.path.join(out, f), os.path.join(out, f + ".old"))
-    print(f"new/updated cards: {len(new_cards)}  unchanged: {already}  failed: {len(problems)}"
-          f"  duplicates dropped: {dups}")
-    print("report:", report)
-    if new_cards:
-        print("print this:", os.path.join(new_dir, "cards_print.pdf"))
+    print("sheet :", os.path.basename(a.xlsx))
+    print("photos:", os.path.basename(a.zip))
+    stats = {}
+    rows = load(a.xlsx, a.zip, a.data, check_photos=False, stats=stats)
+    res = render(rows, a.issue, a.issue1, a.expiry, a.data, os.path.join(a.data, "output"),
+                 front, back, only_new=True)
+    print(f"new/updated cards: {res['made']}  unchanged: {res['already']}  failed: {res['failed']}"
+          f"  duplicates dropped: {stats['dups']}")
+    print("report:", res["report"])
+    if res["pdf"]:
+        print("print this:", res["pdf"])
 
 
 def make_pdf(cards, back, path, dpi=300):

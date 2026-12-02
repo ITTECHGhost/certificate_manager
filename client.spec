@@ -56,6 +56,8 @@ hiddenimports = (
         'psutil',
         'requests',
         'sqlite3',
+        'arabic_reshaper',
+        'bidi.algorithm',
     ]
 )
 

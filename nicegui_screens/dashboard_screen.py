@@ -312,6 +312,7 @@ class MainAppShell:
                 allowed_screen_keys.add("home")
                 allowed_screen_keys.add("profile")
                 allowed_screen_keys.add("feedback")   # everyone; the server shows each user only their own notes
+                allowed_screen_keys.add("student_ids")   # visible to everyone for now (B7)
                 self.allowed_screens = allowed_screen_keys
 
                 for item in NAV_ITEMS:
@@ -508,6 +509,7 @@ class MainAppShell:
             "issued_certs": "سجل الوثائق الصادرة",
             "reports":      "تقارير الطلاب",
             "feedback":     "الملاحظات",
+            "student_ids":  "هويات الطلبة",
             "history":      "سجل التغييرات",
             "settings":     "الإعدادات",
             "profile":      "الملف الشخصي",
@@ -583,6 +585,13 @@ class MainAppShell:
                 from nicegui_screens.feedback_view import build_notes_panel
                 with ui.card().classes("w-full app-card p-4 gap-3"):
                     build_notes_panel()
+            elif self.current_screen == "student_ids":
+                try:
+                    from nicegui_screens.student_ids_screen import build_student_ids_page
+                except ImportError:
+                    ui.label("الصفحة قيد الإنشاء").classes("text-lg")
+                else:
+                    build_student_ids_page()
             elif self.current_screen == "reports":
                 from nicegui_screens.reports_screen import ReportsScreen
                 ReportsScreen()
