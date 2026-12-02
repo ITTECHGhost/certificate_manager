@@ -78,11 +78,12 @@ if (Test-Path $deltaFile) {
     $skip = @("checksums.txt", "delta.json", "full_checksums.txt", "client_manifest.json")
     Get-ChildItem -LiteralPath $here -Recurse -File | ForEach-Object {
         $rel = $_.FullName.Substring($prefix.Length)
-        if ($skip -contains $rel -or $rel -like "update-log-*" -or $rel -like "client\*_from_*") { return }
+        if ($skip -contains $rel -or $rel -like "update-log-*") { return }
         $dest = Join-Path $stage $rel
         New-Item -ItemType Directory -Force -Path (Split-Path $dest -Parent) | Out-Null
         Copy-Item -LiteralPath $_.FullName -Destination $dest -Force
     }
+    # (client\patch_v<v>_from_<old>.zip is copied too: clients on <old> download only that)
     # Client full patch = old full patch + changes zip - deleted files, checked against its manifest
     if ($delta.client) {
         Add-Type -AssemblyName System.IO.Compression.FileSystem
@@ -132,7 +133,7 @@ if (Test-Path $deltaFile) {
     foreach ($f in (Get-ChildItem -LiteralPath $stage -Recurse -File | Where-Object { $_.Name -ne "checksums.txt" } | Sort-Object FullName)) {
         $rel = $f.FullName.Substring($sprefix.Length)
         $h = (Get-FileHash -LiteralPath $f.FullName -Algorithm SHA256).Hash.ToLower()
-        if ($rel -ne "client\patch_v$version.zip") {
+        if ($rel -ne "client\patch_v$version.zip" -and $rel -notlike "client\*_from_*") {
             if (-not $expected.ContainsKey($rel)) { $bad += "extra: $rel" } elseif ($expected[$rel] -ne $h) { $bad += "changed: $rel" }
             $expected.Remove($rel)
         }

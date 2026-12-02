@@ -59,6 +59,7 @@ foreach ($case in "A", "B") {
         if ((Get-Content (Join-Path $srv "_update_base\VERSION.txt") -Raw).Trim() -ne $newVer) { $fails += "A _update_base not replaced" }
         if (-not (Test-Path (Join-Path $srv "_update_base\client\patch_v$newVer.zip"))) { $fails += "A rebuilt client patch not kept" }
         if (-not (Get-ChildItem (Join-Path $root "updates A") -Recurse -Filter "*.zip" -ErrorAction SilentlyContinue)) { $fails += "A client update not published" }
+        if (-not (Get-ChildItem (Join-Path $root "updates A") -Recurse -Filter "*_from_*.zip" -ErrorAction SilentlyContinue)) { $fails += "A small client update not published" }
     } else {
         if ($code -eq 0) { $fails += "B wrong base was accepted" }
         if ($ver -ne "1.0.0") { $fails += "B server was changed" }
