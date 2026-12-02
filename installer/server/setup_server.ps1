@@ -105,7 +105,7 @@ if ($SkipPip) { Skip "Python packages" } else {
 $isUpdate = Test-Path (Join-Path $TargetDir "main.py")
 if ($isUpdate) {
     $backup = Join-Path $TargetDir "_backup_before_update"
-    robocopy $TargetDir $backup *.py *.bat *.ps1 *.md /S /XD _backup_before_update certs client_package logs templets __pycache__ /NFL /NDL /NJH /NJS /NP | Out-Null
+    robocopy $TargetDir $backup *.py *.bat *.ps1 *.md /S /XD _backup_before_update _update_base certs client_package logs templets __pycache__ /NFL /NDL /NJH /NJS /NP | Out-Null
     if ($LASTEXITCODE -ge 8) { Fail "Backup failed (robocopy code $LASTEXITCODE)." }
     Ok "Current code backed up to $backup"
 }
@@ -114,7 +114,7 @@ if ((-not $SkipService) -and (Get-Service $serviceName -ErrorAction SilentlyCont
     Ok "Service stopped"
 }
 New-Item -ItemType Directory -Force -Path $TargetDir | Out-Null
-robocopy (Join-Path $bundle "api") $TargetDir /E /XD certs client_package logs templets __pycache__ _backup_before_update .vscode /XF db_config.json app_keys.json server_settings.json /NFL /NDL /NJH /NJS /NP | Out-Null
+robocopy (Join-Path $bundle "api") $TargetDir /E /XD certs client_package logs templets __pycache__ _backup_before_update _update_base .vscode /XF db_config.json app_keys.json server_settings.json /NFL /NDL /NJH /NJS /NP | Out-Null
 if ($LASTEXITCODE -ge 8) { Fail "Copying the code failed (robocopy code $LASTEXITCODE)." }
 Ok "Code copied"
 

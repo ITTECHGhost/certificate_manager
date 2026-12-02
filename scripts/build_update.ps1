@@ -59,6 +59,19 @@ $zip = "$out.zip"
 if (Test-Path $zip) { Remove-Item -Force $zip }
 Compress-Archive -Path $out -DestinationPath $zip
 
+# Server manifest (KEEP dist\server_manifest_v<v>.json: base of the next small server update)
+# + changes-only zip from the newest earlier manifest: CertificateManagerUpdate-<v>_from_<old>.zip
+$py = Join-Path $root "scripts\server_delta.py"
+& py -3 $py manifest $out $version (Join-Path $root "dist")
+if ($LASTEXITCODE -ne 0) { throw "server_delta.py manifest failed" }
+$prev = Get-ChildItem (Join-Path $root "dist") -Filter "server_manifest_v*.json" | Where-Object { $_.Name -ne "server_manifest_v$version.json" } | Sort-Object LastWriteTime | Select-Object -Last 1
+if ($prev) {
+    $oldVer = (Get-Content $prev.FullName -Raw | ConvertFrom-Json).version
+    $small = Join-Path $ReleaseDir "CertificateManagerUpdate-${version}_from_$oldVer.zip"
+    & py -3 $py delta $out $version $prev.FullName (Join-Path $root "dist") $small
+    if ($LASTEXITCODE -ne 0) { Write-Host "[WARNING] Small server update not made: use the full zip." -ForegroundColor Yellow }
+}
+
 Write-Output "UPDATE FOLDER READY: $out  ($($lines.Count) files, client files: $found of 1)"
 Write-Output "  USB: copy the folder to the server laptop and double-click Update.bat there."
 Write-Output "  Settings: upload $zip in Settings -> Server update."

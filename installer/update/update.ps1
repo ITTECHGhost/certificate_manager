@@ -49,6 +49,107 @@ foreach ($line in Get-Content $sums) {
 if ($bad.Count) { $bad | Select-Object -First 10 | ForEach-Object { Write-Host "  $_" }; Fail "$($bad.Count) file(s) damaged or missing. Copy the update folder again." }
 Ok "All files intact"
 
+# 1b. Changes-only update (delta.json): rebuild the full update folder from the copy of the
+# last applied update (<TargetDir>\_update_base), check it, then run its update.ps1.
+$deltaFile = Join-Path $here "delta.json"
+if (Test-Path $deltaFile) {
+    $delta = Get-Content $deltaFile -Raw -Encoding UTF8 | ConvertFrom-Json
+    $baseDir = Join-Path $TargetDir "_update_base"
+    $full = "CertificateManagerUpdate-$version.zip"
+    $installedFile = Join-Path $TargetDir "server_version.txt"
+    $installed = if (Test-Path $installedFile) { (Get-Content $installedFile -Raw).Trim() } else { "" }
+    if ($installed -ne $delta.base) { Fail "This small update is only for a server on $($delta.base) (this server: '$installed'). Use the full update $full instead. Nothing was changed." }
+    $baseVerFile = Join-Path $baseDir "VERSION.txt"
+    $baseVer = if (Test-Path $baseVerFile) { (Get-Content $baseVerFile -Raw).Trim() } else { "" }
+    if ($baseVer -ne $delta.base) { Fail "The copy of update $($delta.base) is not on this server ($baseDir). Use the full update $full once. Nothing was changed." }
+    Write-Host "Small update $($delta.base) -> $version : rebuilding the full update folder..."
+    $stage = $here.TrimEnd("\") + "_full"
+    if (Test-Path $stage) { Remove-Item -Recurse -Force $stage }
+    $oldClient = "patch_v$($delta.base).zip"
+    robocopy $baseDir $stage /E /XF $oldClient /NFL /NDL /NJH /NJS /NP | Out-Null
+    if ($LASTEXITCODE -ge 8) { Fail "Copying $baseDir failed (robocopy code $LASTEXITCODE)." }
+    $oldSrv = Join-Path $stage "server\CertificateManagerServer-$($delta.base)"
+    if (Test-Path $oldSrv) { Rename-Item -LiteralPath $oldSrv -NewName "CertificateManagerServer-$version" }
+    foreach ($p in $delta.deleted) {
+        $t = Join-Path $stage ($p.Replace("{v}", $version).Replace("/", "\"))
+        if (Test-Path -LiteralPath $t) { Remove-Item -LiteralPath $t -Force }
+    }
+    $prefix = $here.TrimEnd("\") + "\"
+    $skip = @("checksums.txt", "delta.json", "full_checksums.txt", "client_manifest.json")
+    Get-ChildItem -LiteralPath $here -Recurse -File | ForEach-Object {
+        $rel = $_.FullName.Substring($prefix.Length)
+        if ($skip -contains $rel -or $rel -like "update-log-*" -or $rel -like "client\*_from_*") { return }
+        $dest = Join-Path $stage $rel
+        New-Item -ItemType Directory -Force -Path (Split-Path $dest -Parent) | Out-Null
+        Copy-Item -LiteralPath $_.FullName -Destination $dest -Force
+    }
+    # Client full patch = old full patch + changes zip - deleted files, checked against its manifest
+    if ($delta.client) {
+        Add-Type -AssemblyName System.IO.Compression.FileSystem
+        $cdir = Join-Path $stage "_client_build"
+        [IO.Compression.ZipFile]::ExtractToDirectory((Join-Path $baseDir "client\$oldClient"), $cdir)
+        $fromZip = [IO.Compression.ZipFile]::OpenRead((Join-Path $here "client\$($delta.client.from_zip)"))
+        try {
+            foreach ($e in $fromZip.Entries) {
+                if (-not $e.Name) { continue }
+                $dest = Join-Path $cdir $e.FullName.Replace("/", "\")
+                New-Item -ItemType Directory -Force -Path (Split-Path $dest -Parent) | Out-Null
+                [IO.Compression.ZipFileExtensions]::ExtractToFile($e, $dest, $true)
+            }
+        } finally { $fromZip.Dispose() }
+        foreach ($p in $delta.client.deleted) {
+            $t = Join-Path $cdir $p.Replace("/", "\")
+            if (Test-Path -LiteralPath $t) { Remove-Item -LiteralPath $t -Force }
+        }
+        $cman = (Get-Content (Join-Path $here "client_manifest.json") -Raw -Encoding UTF8 | ConvertFrom-Json).files
+        $want = @{}; foreach ($pr in $cman.PSObject.Properties) { $want[$pr.Name] = $pr.Value }
+        $cprefix = $cdir.TrimEnd("\") + "\"
+        $have = @(Get-ChildItem -LiteralPath $cdir -Recurse -File)
+        $cbad = @()
+        foreach ($f in $have) {
+            $rel = $f.FullName.Substring($cprefix.Length).Replace("\", "/")
+            if (-not $want.ContainsKey($rel)) { $cbad += "extra: $rel"; continue }
+            if ((Get-FileHash -LiteralPath $f.FullName -Algorithm SHA256).Hash.ToLower() -ne $want[$rel]) { $cbad += "changed: $rel" }
+        }
+        if ($have.Count -ne $want.Count) { $cbad += "client files: $($have.Count) of $($want.Count)" }
+        if ($cbad.Count) { $cbad | Select-Object -First 10 | ForEach-Object { Write-Host "  $_" }; Fail "The rebuilt client update does not match. Use the full update $full. Nothing was changed." }
+        $newClient = Join-Path $stage "client\patch_v$version.zip"
+        $zip = [IO.Compression.ZipFile]::Open($newClient, [IO.Compression.ZipArchiveMode]::Create)
+        try {
+            foreach ($f in $have) {
+                $rel = $f.FullName.Substring($cprefix.Length).Replace("\", "/")
+                [IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip, $f.FullName, $rel, [IO.Compression.CompressionLevel]::Optimal) | Out-Null
+            }
+        } finally { $zip.Dispose() }
+        Remove-Item -Recurse -Force $cdir
+    }
+    # The rebuilt folder must match the release exactly
+    $sprefix = $stage.TrimEnd("\") + "\"
+    $expected = @{}
+    foreach ($line in Get-Content (Join-Path $here "full_checksums.txt")) { if ($line -match '^([0-9a-f]{64})  (.+)$') { $expected[$Matches[2]] = $Matches[1] } }
+    $bad = @()
+    $lines = @()
+    foreach ($f in (Get-ChildItem -LiteralPath $stage -Recurse -File | Where-Object { $_.Name -ne "checksums.txt" } | Sort-Object FullName)) {
+        $rel = $f.FullName.Substring($sprefix.Length)
+        $h = (Get-FileHash -LiteralPath $f.FullName -Algorithm SHA256).Hash.ToLower()
+        if ($rel -ne "client\patch_v$version.zip") {
+            if (-not $expected.ContainsKey($rel)) { $bad += "extra: $rel" } elseif ($expected[$rel] -ne $h) { $bad += "changed: $rel" }
+            $expected.Remove($rel)
+        }
+        $lines += "{0}  {1}" -f $h, $rel
+    }
+    foreach ($k in $expected.Keys) { $bad += "missing: $k" }
+    if ($bad.Count) { $bad | Select-Object -First 10 | ForEach-Object { Write-Host "  $_" }; Fail "$($bad.Count) file(s) differ after rebuilding. Use the full update $full. Nothing was changed." }
+    Set-Content -Encoding utf8 -LiteralPath (Join-Path $stage "checksums.txt") -Value $lines
+    Ok "Full update folder rebuilt and checked: $stage"
+    $fwd = @{ TargetDir = $TargetDir }
+    if ($UpdatesDir) { $fwd["UpdatesDir"] = $UpdatesDir }
+    foreach ($s in "Yes", "Force", "SkipPip", "SkipService", "SkipFirewall", "SkipDbCheck") { if ((Get-Variable $s).Value) { $fwd[$s] = $true } }
+    try { Stop-Transcript | Out-Null } catch {}
+    & (Join-Path $stage "update.ps1") @fwd
+    exit $LASTEXITCODE
+}
+
 # 2. Version
 $installedFile = Join-Path $TargetDir "server_version.txt"
 $installed = if (Test-Path $installedFile) { (Get-Content $installedFile -Raw).Trim() } else { "" }
@@ -87,6 +188,13 @@ if (-not $patch) {
     if ($LASTEXITCODE -ne 0) { Fail "The server is updated, but publishing the client update failed. Run publish_client_update.bat with $($patch.FullName)." }
     Ok "Client update $($patch.BaseName) published: clients offer it at their next start"
 }
+
+# 5. Keep this update folder: the base of the next small (changes-only) update
+$keepBase = Join-Path $TargetDir "_update_base"
+if (Test-Path $keepBase) { Remove-Item -Recurse -Force $keepBase }
+robocopy $here $keepBase /E /XF "update-log-*" "*_from_*" /NFL /NDL /NJH /NJS /NP | Out-Null
+if ($LASTEXITCODE -ge 8) { Write-Host "[WARNING] Could not keep a copy in $keepBase (robocopy code $LASTEXITCODE): the next update must be the full zip." -ForegroundColor Yellow }
+else { Ok "Copy kept for the next small update: $keepBase" }
 
 Write-Host ""
 Write-Host "[SUCCESS] Update $version finished." -ForegroundColor Green
