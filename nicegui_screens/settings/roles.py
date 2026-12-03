@@ -85,7 +85,7 @@ class RolesMixin:
             except Exception:
                 pass
 
-            all_perms_count = 29
+            all_perms_count = len(ALL_PERMISSION_KEYS)
 
             if not roles_list:
                 UI.empty_state("لا توجد أدوار بعد", "أضف دورًا وحدد صلاحياته.", icon="shield",
@@ -340,6 +340,12 @@ class RolesMixin:
                             "color": "text-blue-400",
                             "desc": "صلاحيات الاطلاع والإضافة والتعديل والحذف وإدارة درجات الطلبة"
                         },
+                        "reports": {"title": "📊 تقارير الطلاب", "color": "text-sky-400",
+                                    "desc": "عرض وتصدير تقارير الطلاب"},
+                        "student_ids": {"title": "🪪 هويات الطلبة", "color": "text-lime-400",
+                                        "desc": "مراجعة الاستمارات والصور وإنشاء البطاقات"},
+                        "feedback": {"title": "💬 الملاحظات", "color": "text-rose-400",
+                                     "desc": "إدارة ملاحظات المستخدمين والرد عليها"},
                         "orders": {
                             "title": "📜 أوامر التخرج",
                             "color": "text-purple-400",
@@ -699,6 +705,9 @@ class RolesMixin:
             categories = {
                 "students": {"title": "🎓 شؤون الطلاب والدرجات", "color": "text-blue-400"},
                 "orders": {"title": "📜 أوامر التخرج", "color": "text-purple-400"},
+                "reports": {"title": "📊 تقارير الطلاب", "color": "text-sky-400"},
+                "student_ids": {"title": "🪪 هويات الطلبة", "color": "text-lime-400"},
+                "feedback": {"title": "💬 الملاحظات", "color": "text-rose-400"},
                 "certificates": {"title": "🖨️ إصدار الوثائق الرسمية", "color": "text-emerald-400"},
                 "issued_certs": {"title": "📋 سجل الوثائق الصادرة", "color": "text-teal-400"},
                 "departments": {"title": "🏢 إدارة الأقسام العلمية", "color": "text-amber-400"},

@@ -136,6 +136,8 @@ import user_sessions as _us  # noqa: E402
 from starlette.concurrency import run_in_threadpool  # noqa: E402
 
 _us.ENFORCE = bool(_json.load(open(APP_KEYS_FILE, encoding="utf-8-sig")).get("token_enforce", False))     if os.path.exists(APP_KEYS_FILE) else False
+import permission_guard as _pg  # noqa: E402
+_pg.ENFORCE = bool(_json.load(open(APP_KEYS_FILE, encoding="utf-8-sig")).get("permission_enforce", False))     if os.path.exists(APP_KEYS_FILE) else False
 TOKEN_EXEMPT_PATHS = APP_KEY_EXEMPT_PATHS | {"/api/login", "/personnel/login", "/api/logout", "/health/db"}
 _token_audit_seen: set = set()
 
@@ -170,7 +172,21 @@ async def user_token_guard(request: Request, call_next):
                 logger.warning(f"[token audit] {client} called {path} without a valid login token "
                                f"(allowed; would be refused when token_enforce=true)")
         request.state.user = user
+        need = _pg.required_for_route(request.method, path)
+        if need and user:
+            refused = await run_in_threadpool(_check_perm, user, need, f"{request.method} {path}")
+            if refused:
+                return JSONResponse(status_code=403, content={"detail": refused})
     return await call_next(request)
+
+
+def _check_perm(user, key, what):
+    gen = get_db()
+    conn = next(gen)
+    try:
+        return _pg.check(conn, user, key, what)
+    finally:
+        gen.close()
 
 
 # Database configuration, the connection pool and the shared helpers live in deps.py.

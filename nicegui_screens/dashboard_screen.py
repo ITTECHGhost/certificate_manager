@@ -312,7 +312,10 @@ class MainAppShell:
                 allowed_screen_keys.add("home")
                 allowed_screen_keys.add("profile")
                 allowed_screen_keys.add("feedback")   # everyone; the server shows each user only their own notes
-                allowed_screen_keys.add("student_ids")   # visible to everyone for now (B7)
+                # a page also opens when its view right is given in the role (permissions matrix)
+                for _key, _perm in (("student_ids", "student_ids:view"), ("reports", "reports:view")):
+                    if app_session.can(_perm):
+                        allowed_screen_keys.add(_key)
                 self.allowed_screens = allowed_screen_keys
 
                 for item in NAV_ITEMS:

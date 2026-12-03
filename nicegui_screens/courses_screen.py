@@ -79,7 +79,7 @@ class CoursesScreen:
                             ).classes("min-w-[220px]", remove="w-full")
 
                             ui.space()
-                            UI.primary_button("إضافة مادة", icon="add", on_click=lambda: self.show_edit_view(mode="add"))
+                            UI.primary_button("إضافة مادة", icon="add", on_click=lambda: self.show_edit_view(mode="add")).set_visibility(__import__("nicegui_ui.state", fromlist=["app_session"]).app_session.can("courses:create"))
 
                         @ui.refreshable
                         def content_view():
@@ -672,6 +672,9 @@ class CoursesScreen:
             except Exception as err:
                 UI.notify(f"تعذر حذف المادة: هي مرتبطة بدرجات طلاب. {err}", type="negative")
 
+        from nicegui_ui.state import require_right
+        if not require_right("courses:delete"):
+            return
         UI.confirm_dialog(
             "حذف المادة",
             f"ستُحذف المادة ({name_ar}). لا يمكن حذفها إذا كان لطلاب درجات فيها.",

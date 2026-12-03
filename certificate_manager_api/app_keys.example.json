@@ -1,6 +1,7 @@
 {
     "enforce": false,
     "token_enforce": false,
+    "permission_enforce": false,
     "apps": {
         "certificate_manager": "replace-with-a-long-random-key"
     }

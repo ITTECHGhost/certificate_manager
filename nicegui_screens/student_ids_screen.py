@@ -386,6 +386,9 @@ def _set_busy(flag: bool) -> None:
 
 async def _generate() -> None:
     """«إنشاء البطاقات»: draw the cards of the rows without problems and deliver the PDF and report."""
+    from nicegui_ui.state import require_right
+    if not require_right("student_ids:generate"):
+        return
     if STATE["busy"]:
         return
     err = generate_error(STATE["rows"], STATE["front"], STATE["back"],

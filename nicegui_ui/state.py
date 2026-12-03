@@ -135,6 +135,14 @@ class UserSessionState:
         except Exception as exc:
             log.warning("Could not refresh access profile for user %s: %s", self.emp_id, exc)
 
+    def can(self, key: str) -> bool:
+        """True when this user may do `key` (e.g. "students:delete"): admin, or the key is in the
+        user's grants / role actions. The server checks the same rule (permission_guard)."""
+        acc = self.get_access() or {}
+        if acc.get("is_admin") or self.role == "admin":
+            return True
+        return key in set(acc.get("permissions") or [])
+
     def get_access(self) -> Dict[str, Any]:
         """Return the cached access profile, resolving it once if it is missing (e.g. old session)."""
         if not self.access or self.access.get("emp_id") != self.emp_id:
@@ -315,3 +323,16 @@ def set_user_session(session: UserSessionState) -> None:
 
 
 app_session = get_user_session()
+
+
+def require_right(key: str) -> bool:
+    """True when the signed-in user has the right `key`; else shows an Arabic message and returns False.
+    Used before add / edit / delete actions (the server checks the same rule)."""
+    if app_session.can(key):
+        return True
+    try:
+        from nicegui import ui
+        ui.notify("لا تملك صلاحية تنفيذ هذا الإجراء. راجع مدير النظام.", type="warning")
+    except Exception:
+        pass
+    return False

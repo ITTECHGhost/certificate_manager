@@ -138,7 +138,8 @@ class SettingsScreen(
         # Granular permissions checking - strictly governed by specific granular permission keys
         can_inst = is_admin or "settings:institution" in effective_perms or "settings:study_systems" in effective_perms
         can_app = is_admin or "settings:appearance" in effective_perms
-        can_printers = True  # Always accessible to users in Settings screen
+        can_printers = is_admin or "settings:printers" in effective_perms
+        can_update = is_admin or "settings:update" in effective_perms
         can_roles = is_admin or "settings:roles" in effective_perms
         can_templates = is_admin or "settings:templates" in effective_perms
         can_logs = is_admin or "settings:logs" in effective_perms
@@ -150,7 +151,7 @@ class SettingsScreen(
         self._can_edit_departments = can_depts
 
         # Default tab selection
-        default_tab_name = "institution" if can_inst else ("appearance" if can_app else "printers")
+        default_tab_name = "institution" if can_inst else ("appearance" if can_app else ("printers" if can_printers else "update"))
         global REQUESTED_TAB
         if REQUESTED_TAB:                       # e.g. the sidebar's update line asked for «update»
             default_tab_name, REQUESTED_TAB = REQUESTED_TAB, None
@@ -160,14 +161,16 @@ class SettingsScreen(
                 with ui.tabs().classes("app-tabs w-60 shrink-0 max-w-full").props("vertical dense inline-label") as self.tabs:
                     self.tab_institution = ui.tab(name="institution", label="معلومات الجامعة", icon="domain") if can_inst else None
                     self.tab_app = ui.tab(name="appearance", label="المظهر والسمات", icon="palette") if can_app else None
-                    self.tab_printers = ui.tab(name="printers", label="إعداد الطابعات", icon="print")
-                    self.tab_update = ui.tab(name="update", label="تحديث البرنامج", icon="system_update_alt")
+                    self.tab_printers = ui.tab(name="printers", label="إعداد الطابعات", icon="print") if can_printers else None
+                    self.tab_update = ui.tab(name="update", label="تحديث البرنامج", icon="system_update_alt") if can_update else None
                     self.tab_personnel = ui.tab(name="personnel", label="الكوادر", icon="manage_accounts") if can_personnel else None
                     self.tab_roles = ui.tab(name="roles", label="الأدوار والصلاحيات", icon="admin_panel_settings") if can_roles else None
                     self.tab_templates = ui.tab(name="templates", label="قوالب الوثائق", icon="description") if can_templates else None
                     self.tab_logs = ui.tab(name="logs", label="السيرفر والصيانة والسجلات", icon="dns") if can_logs else None
 
-                initial_tab = getattr(self, f"tab_{default_tab_name}", self.tab_printers)
+                initial_tab = getattr(self, f"tab_{default_tab_name}", None) or next(
+                    (t for t in (self.tab_institution, self.tab_app, self.tab_printers, self.tab_update,
+                                 self.tab_personnel, self.tab_roles, self.tab_templates, self.tab_logs) if t), None)
 
                 # Each panel is built the first time its tab opens, so the page shows at once
                 builders = {

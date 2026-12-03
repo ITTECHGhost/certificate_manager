@@ -515,3 +515,11 @@ Moved from cerebrum.md on 2026-11-20. Never read whole: grep for the file/featur
 
 - 2026-11-24 (DEV, from a user laptop log): printing failed with MySQL 1452 because the student had a temporary negative id (-3, created offline) while the app was online, so the insert went straight to the server. Fix: `IssuedCertificateRepository` sends any negative student/cert id through the offline queue (sync remaps via id_map). Also: server now gzips JSON answers (`_JsonGZip` in main.py, file routes excluded); client logs every API call >= 2s as "Slow API call"; feedback can attach the gzipped system_log tail (feedback_images route accepts .gz). SERVER laptop needs the new API code (no DB migration).
 - **Certificates print without a number; the number is typed in the archive dialog** (DEV laptop, 2026-12-02, ticket A7): printed certificates no longer take a number from the per-laptop number blocks, which are no longer used for new prints. The handwritten number is typed in the archive dialog and saved with the signed scan in one server transaction (all or nothing): 400 if the number is missing, 409 if another certificate in the same year already uses it. Records that already have numbers keep them.
+
+## 2026-12-03 (DEV laptop) Action rights for every tab and action
+- Catalog (data/repositories/personnel.py) now also has rankings:*, issued_certs:archive, reports:*,
+  student_ids:*, feedback:manage, settings:printers, settings:update; the role editor lists them.
+- Server: certificate_manager_api/permission_guard.py maps every write route and write SP to a key.
+  app_keys.json "permission_enforce": false = only logs «[perm audit]»; set true after the roles
+  are ticked (SERVER laptop) — then refused calls get 403. Offline /sync replay is not checked.
+- Custom roles saved before this lack the new keys (printers/update tabs hide): tick them in the role.

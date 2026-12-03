@@ -479,6 +479,91 @@ ALL_SYSTEM_PERMISSIONS = [
         "name_en": "Server, Maintenance & Logs",
         "description_ar": "النسخ الاحتياطي ومزامنة البيانات واستعراض سجلات النظام"
     },
+    # ── Added 2026-12-03: every tab / sub-tab and action can be given or removed ──
+    {
+        "permission_key": "rankings:view",
+        "category": "orders",
+        "name_ar": "عرض قوائم الترتيب الرسمية",
+        "name_en": "View Official Rankings",
+        "description_ar": "تبويب قوائم الترتيب داخل أوامر التخرج"
+    },
+    {
+        "permission_key": "rankings:create",
+        "category": "orders",
+        "name_ar": "إضافة قوائم ترتيب",
+        "name_en": "Add Official Rankings",
+        "description_ar": "استيراد قائمة ترتيب جديدة وصورها"
+    },
+    {
+        "permission_key": "rankings:edit",
+        "category": "orders",
+        "name_ar": "تعديل قوائم الترتيب",
+        "name_en": "Edit Official Rankings",
+        "description_ar": "تعديل القائمة وربط الأسماء بالطلبة"
+    },
+    {
+        "permission_key": "rankings:delete",
+        "category": "orders",
+        "name_ar": "حذف قوائم الترتيب",
+        "name_en": "Delete Official Rankings",
+        "description_ar": "حذف قائمة ترتيب أو صورها"
+    },
+    {
+        "permission_key": "issued_certs:archive",
+        "category": "issued_certs",
+        "name_ar": "أرشفة الوثائق",
+        "name_en": "Archive Documents",
+        "description_ar": "رفع النسخة الموقعة ورقم الوثيقة وتاريخ إصدارها"
+    },
+    {
+        "permission_key": "reports:view",
+        "category": "reports",
+        "name_ar": "عرض تقارير الطلاب",
+        "name_en": "View Reports",
+        "description_ar": "فتح شاشة تقارير الطلاب"
+    },
+    {
+        "permission_key": "reports:export",
+        "category": "reports",
+        "name_ar": "تصدير التقارير",
+        "name_en": "Export Reports",
+        "description_ar": "تنزيل التقارير بصيغة Excel أو PDF"
+    },
+    {
+        "permission_key": "student_ids:view",
+        "category": "student_ids",
+        "name_ar": "عرض هويات الطلبة",
+        "name_en": "View Student IDs",
+        "description_ar": "قراءة الاستمارة والصور ومراجعتها"
+    },
+    {
+        "permission_key": "student_ids:generate",
+        "category": "student_ids",
+        "name_ar": "إنشاء بطاقات الهوية",
+        "name_en": "Generate ID Cards",
+        "description_ar": "تعديل البيانات وإنشاء ملف الطباعة"
+    },
+    {
+        "permission_key": "feedback:manage",
+        "category": "feedback",
+        "name_ar": "إدارة الملاحظات والرد",
+        "name_en": "Manage Feedback",
+        "description_ar": "رؤية ملاحظات الجميع والرد عليها (تقنية المعلومات)"
+    },
+    {
+        "permission_key": "settings:printers",
+        "category": "settings",
+        "name_ar": "إعداد الطابعات",
+        "name_en": "Printer Setup",
+        "description_ar": "تبويب إعداد الطابعات"
+    },
+    {
+        "permission_key": "settings:update",
+        "category": "settings",
+        "name_ar": "تحديث البرنامج",
+        "name_en": "Program Update",
+        "description_ar": "تبويب تحديث البرنامج"
+    },
 ]
 
 ALL_PERMISSION_KEYS = [p["permission_key"] for p in ALL_SYSTEM_PERMISSIONS]
@@ -638,7 +723,9 @@ DEFAULT_SYSTEM_ROLES = [
             "students:view", "students:create", "students:edit", "students:grades",
             "orders:view", "orders:create", "orders:edit",
             "certificates:issue", "issued_certs:view", "issued_certs:export",
-            "departments:view", "courses:view", "settings:appearance"
+            "departments:view", "courses:view", "settings:appearance",
+            "rankings:view", "rankings:create", "rankings:edit", "issued_certs:archive",
+            "reports:view", "reports:export", "settings:printers", "settings:update"
         ],
         "department_scope": "all",
         "is_system": 1,
@@ -652,7 +739,7 @@ DEFAULT_SYSTEM_ROLES = [
         "allowed_pages": ["home", "students", "orders", "certificate", "issued_certs"],
         "allowed_actions": [
             "students:view", "orders:view", "certificates:issue", "issued_certs:view", "issued_certs:export",
-            "settings:appearance"
+            "settings:appearance", "rankings:view", "issued_certs:archive", "settings:printers", "settings:update"
         ],
         "department_scope": "all",
         "is_system": 1,

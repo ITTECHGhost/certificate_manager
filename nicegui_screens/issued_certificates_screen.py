@@ -644,6 +644,9 @@ class IssuedCertificatesScreen:
                                 file_row(it, old=True)
 
             async def on_upload(e):
+                from nicegui_ui.state import require_right
+                if not require_right("issued_certs:archive"):
+                    return
                 number = (number_input.value or "").strip() if number_input is not None else ""
                 if number_input is not None and not number:
                     UI.notify("اكتب رقم الوثيقة المكتوب باليد أولًا", type="negative")
@@ -874,6 +877,9 @@ class IssuedCertificatesScreen:
                 log.error(f"Failed to delete issued cert {cert_id}: {err}")
                 UI.notify(f"تعذر حذف قيد الوثيقة: {err}", type="negative")
 
+        from nicegui_ui.state import require_right
+        if not require_right("issued_certs:delete"):
+            return
         UI.confirm_dialog(
             "حذف قيد الوثيقة",
             f"سيُحذف قيد الوثيقة رقم ({cert_num}) الصادرة للطالب ({student_name}) من السجل. لا يمكن التراجع عن ذلك.",

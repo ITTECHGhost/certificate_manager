@@ -108,7 +108,7 @@ class StudentsScreen:
 
                     ui.space()
                     UI.secondary_button("استيراد من Excel", icon="upload_file", on_click=self.show_bulk_import_view)
-                    UI.primary_button("إضافة طالب", icon="person_add", on_click=self.form_view.render_add)
+                    UI.primary_button("إضافة طالب", icon="person_add", on_click=self.form_view.render_add).set_visibility(__import__("nicegui_ui.state", fromlist=["app_session"]).app_session.can("students:create"))
 
                 self._build_filters()
 
@@ -342,6 +342,9 @@ class StudentsScreen:
                 log.error(f"Failed to delete student {student_id}: {err}")
                 UI.notify(f"تعذر حذف الطالب: {err}", type="negative")
 
+        from nicegui_ui.state import require_right
+        if not require_right("students:delete"):
+            return
         UI.confirm_dialog(
             "حذف الطالب",
             f"سيُحذف الطالب ({name_ar}) مع كل مراحله ودرجاته. لا يمكن التراجع عن ذلك.",

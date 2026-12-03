@@ -63,7 +63,7 @@ class DepartmentsMixin:
                         ui.notify(f"تعذر الحفظ: {err}", type="negative")
 
                 add_en.on("keydown.enter", lambda _e: _add())
-                UI.primary_button("إضافة قسم", icon="add", on_click=_add)
+                UI.primary_button("إضافة قسم", icon="add", on_click=_add).set_visibility(__import__("nicegui_ui.state", fromlist=["app_session"]).app_session.can("departments:create"))
 
             @ui.refreshable
             def dept_list():
@@ -125,6 +125,9 @@ class DepartmentsMixin:
                     except Exception as err:
                         UI.notify(f"تعذر حذف القسم: فيه طلاب أو مواد. {err}", type="negative")
 
+                from nicegui_ui.state import require_right
+                if not require_right("departments:delete"):
+                    return
                 UI.confirm_dialog(
                     "حذف القسم",
                     f"سيُحذف القسم ({name_ar}). لا يمكن حذفه إذا كان فيه طلاب أو مواد دراسية.",

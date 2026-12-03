@@ -107,7 +107,7 @@ def build_notes_panel() -> None:
     user_id = getattr(app_session, "emp_id", None)
     _screens = (app_session.get_access() or {}).get("allowed_screens") or []
     # admin, or a user granted «إدارة الملاحظات» (IT): sees every note and replies
-    is_admin = getattr(app_session, "role", "") == "admin" or "feedback_manage" in _screens
+    is_admin = getattr(app_session, "role", "") == "admin" or "feedback_manage" in _screens         or app_session.can("feedback:manage")
     state = {"items": [], "page": 0}
 
     with ui.row().classes("w-full items-center flex-wrap gap-2"):

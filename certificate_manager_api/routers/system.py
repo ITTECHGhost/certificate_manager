@@ -3,7 +3,7 @@ import os
 from datetime import datetime
 from typing import List, Any, Optional
 
-from fastapi import APIRouter, HTTPException, Depends, Query, UploadFile, File
+from fastapi import APIRouter, HTTPException, Depends, Query, UploadFile, File, Request
 from pydantic import BaseModel
 
 from deps import logger, get_db, decode_db_value, table_has_updated_at, _require_admin
@@ -94,11 +94,22 @@ def sp_read(payload: SPCallPayload, conn=Depends(get_db)):
         cur.close()
 
 
+def _sp_rights(request, conn, procs) -> None:
+    """Action rights of the signed-in user for write procedures (permission_guard; audit or 403)."""
+    import permission_guard as pg
+    user = getattr(getattr(request, "state", None), "user", None)
+    for proc in dict.fromkeys(procs):
+        refused = pg.check(conn, user, pg.required_for_sp(proc), f"sp {proc}")
+        if refused:
+            raise HTTPException(status_code=403, detail=refused)
+
+
 @router.post("/sp/write")
-def sp_write(payload: SPCallPayload, conn=Depends(get_db)):
+def sp_write(payload: SPCallPayload, conn=Depends(get_db), request: Request = None):
     """Run a whitelisted write stored procedure inside a transaction and return any new row ID."""
     if payload.proc not in SP_WRITE_WHITELIST:
         raise HTTPException(status_code=403, detail=f"Procedure not allowed: {payload.proc}")
+    _sp_rights(request, conn, [payload.proc])
     cur = conn.cursor(dictionary=True)
     try:
         cur.callproc(payload.proc, tuple(payload.args))
@@ -158,7 +169,7 @@ def resolve_refs(args: List[Any], ids: List[Optional[int]]) -> tuple:
 
 
 @router.post("/sp/write-batch")
-def sp_write_batch(payload: SPBatchPayload, conn=Depends(get_db)):
+def sp_write_batch(payload: SPBatchPayload, conn=Depends(get_db), request: Request = None):
     """Run several whitelisted write procedures in ONE transaction: all are saved, or none.
     Used for actions that change more than one row, so a dropped connection or an error
     half-way never leaves half of the action in the database."""
@@ -166,6 +177,7 @@ def sp_write_batch(payload: SPBatchPayload, conn=Depends(get_db)):
         return {"new_ids": []}
     if len(payload.steps) > 2000:
         raise HTTPException(status_code=413, detail="Too many steps in one batch")
+    _sp_rights(request, conn, [s.proc for s in payload.steps])
     bad = sorted({s.proc for s in payload.steps if s.proc not in SP_WRITE_WHITELIST})
     if bad:
         raise HTTPException(status_code=403, detail=f"Procedure not allowed: {', '.join(bad)}")

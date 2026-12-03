@@ -52,7 +52,7 @@ class OfficialRankingsScreen:
                     UI.search_input(placeholder="ابحث برقم الأمر أو القسم أو العام الدراسي",
                                     on_change=on_search).classes("flex-1 min-w-[220px] max-w-md")
                     ui.space()
-                    UI.primary_button("استيراد قائمة (مسح أو ملف)", icon="document_scanner", on_click=self.show_import)
+                    UI.primary_button("استيراد قائمة (مسح أو ملف)", icon="document_scanner", on_click=self.show_import).set_visibility(__import__("nicegui_ui.state", fromlist=["app_session"]).app_session.can("rankings:create"))
                 ui.label("ترتيب الطلبة كما ورد في الأمر الرسمي. الوثيقة تأخذ تسلسل الطالب من هنا؛ "
                          "إن لم يوجد الطالب في قائمة يُستعمل التسلسل المحسوب.").classes("app-caption")
 
@@ -118,6 +118,9 @@ class OfficialRankingsScreen:
                 return
             UI.notify("حُذفت القائمة", type="positive")
             self._lists_view.refresh()
+        from nicegui_ui.state import require_right
+        if not require_right("rankings:delete"):
+            return
         UI.confirm_dialog("حذف القائمة", "تُؤرشف القائمة وتختفي من الصفحة. الوثائق الصادرة سابقًا لا تتغير.", "حذف", do)
 
     def _show_scans(self, row: dict):

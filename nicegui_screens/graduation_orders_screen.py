@@ -115,7 +115,8 @@ class GraduationOrdersScreen(OrderWorkspaceMixin):
         access = app_session.get_access() or {}
         allowed = access.get("allowed_screens")
         self.is_admin = app_session.role == "admin"
-        show_rankings = self.is_admin or allowed is None or "rankings" in allowed
+        show_rankings = (self.is_admin or allowed is None or "rankings" in allowed
+                         or app_session.can("rankings:view"))
         with ui.tabs().props("dense no-caps align=right").classes("w-full") as tabs:
             t_orders = ui.tab("orders", label="أوامر التخرج", icon="gavel")
             t_rank = (ui.tab("rankings", label="قوائم الترتيب الرسمية", icon="format_list_numbered")
@@ -159,7 +160,7 @@ class GraduationOrdersScreen(OrderWorkspaceMixin):
                     if getattr(self, "is_admin", False):
                         UI.secondary_button("استيراد من الأوراق الممسوحة", icon="document_scanner",
                                             on_click=self.show_scan_import)
-                    UI.primary_button("إضافة أمر تخرج", icon="add", on_click=lambda: self.show_edit_view(mode="add"))
+                    UI.primary_button("إضافة أمر تخرج", icon="add", on_click=lambda: self.show_edit_view(mode="add")).set_visibility(__import__("nicegui_ui.state", fromlist=["app_session"]).app_session.can("orders:create"))
 
                 self._build_filters()
 
@@ -455,6 +456,9 @@ class GraduationOrdersScreen(OrderWorkspaceMixin):
             except Exception as err:
                 UI.notify(f"تعذر حذف الأمر: {err}", type="negative")
 
+        from nicegui_ui.state import require_right
+        if not require_right("orders:delete"):
+            return
         UI.confirm_dialog(
             "حذف أمر التخرج",
             f"سيُحذف الأمر ({order_num}) ويُلغى ربط {linked_cnt} طالب به. لا يمكن التراجع عن ذلك.",
