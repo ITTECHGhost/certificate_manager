@@ -105,7 +105,9 @@ def build_notes_panel() -> None:
     from nicegui_ui.state import app_session
     repo = FeedbackRepository()
     user_id = getattr(app_session, "emp_id", None)
-    is_admin = getattr(app_session, "role", "") == "admin"
+    _screens = (app_session.get_access() or {}).get("allowed_screens") or []
+    # admin, or a user granted «إدارة الملاحظات» (IT): sees every note and replies
+    is_admin = getattr(app_session, "role", "") == "admin" or "feedback_manage" in _screens
     state = {"items": [], "page": 0}
 
     with ui.row().classes("w-full items-center flex-wrap gap-2"):

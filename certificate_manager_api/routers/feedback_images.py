@@ -41,7 +41,7 @@ def _ext_of(file_name) -> str:
 def _allowed(conn, feedback_id: int, personnel_id: Optional[int]) -> dict:
     person = _person(conn, personnel_id)
     note = _note(conn, feedback_id)
-    if not _is_admin(person) and note.get("created_by") != person["id"]:
+    if note.get("created_by") != person["id"] and not _is_admin(person, conn):
         raise HTTPException(403, "Only the author or an admin")
     return person
 

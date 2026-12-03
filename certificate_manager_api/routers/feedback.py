@@ -73,8 +73,19 @@ def _person(conn, personnel_id: Optional[int]) -> dict:
     return row
 
 
-def _is_admin(person: dict) -> bool:
-    return str(person.get("personnel_role") or "").lower() == "admin"
+def _is_admin(person: dict, conn=None) -> bool:
+    """Admin, or a user granted «إدارة الملاحظات» (page:feedback_manage, e.g. IT staff)."""
+    if str(person.get("personnel_role") or "").lower() == "admin":
+        return True
+    if conn is None or not person.get("id"):
+        return False
+    cur = conn.cursor(buffered=True)
+    try:
+        cur.execute("SELECT 1 FROM personnel_permissions WHERE personnel_id = %s "
+                    "AND permission_key = 'page:feedback_manage' AND is_granted = 1", (person["id"],))
+        return cur.fetchone() is not None
+    finally:
+        cur.close()
 
 
 def _note(conn, feedback_id: int) -> dict:
@@ -110,7 +121,7 @@ def list_feedback(conn=Depends(get_db), personnel_id: Optional[int] = None):
     """Admins see every note; other users only their own (with the reply)."""
     person = _person(conn, personnel_id)
     where, params = "f.deleted_at IS NULL", ()
-    if not _is_admin(person):
+    if not _is_admin(person, conn):
         where, params = "f.deleted_at IS NULL AND f.created_by = %s", (person["id"],)
     cur = conn.cursor(dictionary=True)
     try:
@@ -130,7 +141,7 @@ def list_feedback(conn=Depends(get_db), personnel_id: Optional[int] = None):
 @router.put("/{feedback_id}/reply")
 def reply_feedback(feedback_id: int, p: ReplyPayload, conn=Depends(get_db)):
     """Admin only: reply text + status, in one statement."""
-    if not _is_admin(_person(conn, p.personnel_id)):
+    if not _is_admin(_person(conn, p.personnel_id), conn):
         raise HTTPException(403, "Admin account required")
     if p.status not in STATUSES:
         raise HTTPException(422, f"status must be one of {STATUSES}")
@@ -164,7 +175,7 @@ def delete_feedback(feedback_id: int, conn=Depends(get_db), personnel_id: Option
     """Soft delete: an admin, or the author while the note is new."""
     person = _person(conn, personnel_id)
     note = _note(conn, feedback_id)
-    if not _is_admin(person):
+    if not _is_admin(person, conn):
         if note.get("created_by") != person["id"]:
             raise HTTPException(403, "Only the author or an admin may delete the note")
         if note.get("status") != "new":
