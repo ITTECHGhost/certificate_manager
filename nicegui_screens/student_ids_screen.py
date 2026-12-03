@@ -100,7 +100,7 @@ def _thumbs_for(rows: list) -> list:
     return [_thumb_src(r) for r in rows]
 
 
-PHOTO_GRID_LIMIT = 40
+PHOTO_GRID_LIMIT = 400
 IMAGE_EXT = (".png", ".jpg", ".jpeg")
 FIX_FIELDS = (("name", "الاسم بالعربي"), ("name_en", "الاسم بالإنجليزي"),
               ("dob", "تاريخ الميلاد (يوم/شهر/سنة)"), ("dept", "القسم"), ("type", "نوع الدراسة"),
@@ -128,6 +128,11 @@ def _zip_thumb_src(zip_path: str, name: str) -> str | None:
 async def _pick_photo(row: dict, preview) -> None:
     """Dialog: search the photos zip (grid of thumbnails) or upload a photo for this student."""
     zip_path = STATE["zip"]
+    if zip_path and not STATE["photo_names"]:   # zip remembered from last time: list it now
+        try:
+            STATE["photo_names"] = await run.io_bound(_make_ids().photo_names, zip_path)
+        except Exception:
+            pass
     names = STATE["photo_names"]
     with ui.dialog().props("persistent") as pick, ui.card().classes("w-[720px] max-w-[95vw]"):
         ui.label("اختيار صورة أخرى").classes("text-lg font-bold app-text-primary")
@@ -143,6 +148,9 @@ async def _pick_photo(row: dict, preview) -> None:
             srcs = await run.io_bound(lambda: [_zip_thumb_src(zip_path, n) for n in shown]) if zip_path else []
             grid.clear()
             with grid:
+                total = len(filter_photo_names(names, text, limit=10**9))
+                ui.label(f"عرض {len(shown)} من {total} صورة" + ("؛ اكتب في البحث لتضييق النتائج"
+                         if total > len(shown) else "")).classes("w-full app-caption")
                 if not shown:
                     ui.label("لا توجد صور مطابقة").classes("app-caption")
                 for n, src in zip(shown, srcs):

@@ -557,6 +557,10 @@ def load(xlsx_path, zip_path, data_dir, check_photos=True, stats=None):
             if not name:  # an earlier submission of the same student
                 prev = [matches[j] for j in range(len(rows)) if sid[j] == sid[i] and matches[j]]
                 name = prev[-1] if prev else ""
+            if not name and not mp:  # the photo already used on this student's earlier card
+                card_photo = (issued.get(sid[i]) or issued.get(str(r[8] or "").strip().lower()) or {}).get("photo")
+                if card_photo in znames:
+                    name = card_photo
             data, label = None, ""
             if mp:
                 label = f"manual:{os.path.basename(mp)}:{os.path.getmtime(mp):.0f}"
