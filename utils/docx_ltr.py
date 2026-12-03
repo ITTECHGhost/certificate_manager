@@ -10,6 +10,8 @@ from docx.oxml.ns import qn
 
 _W_VAL = qn("w:val")
 _RTL_TAGS = (qn("w:rtl"), qn("w:bidi"), qn("w:rtlGutter"))
+_CS_TAGS = (qn("w:cs"), qn("w:bCs"), qn("w:iCs"), qn("w:szCs"))
+_LANG_ATTRS = (_W_VAL, qn("w:bidi"), qn("w:eastAsia"))
 
 
 def is_english_template(template_name: str) -> bool:
@@ -23,10 +25,16 @@ def _clean(root) -> int:
     for el in list(root.iter(*_RTL_TAGS)):
         el.getparent().remove(el)
         changed += 1
+    # Complex-script marks make Word draw digits in Arabic-Indic form on a PC whose Word
+    # numeral setting is «Context»/«Hindi» (seen on the SERVER laptop, 2026-12-03).
+    for el in list(root.iter(*_CS_TAGS)):
+        el.getparent().remove(el)
+        changed += 1
     for lang in root.iter(qn("w:lang")):
-        if lang.get(_W_VAL) != "en-US":
-            lang.set(_W_VAL, "en-US")
-            changed += 1
+        for attr in _LANG_ATTRS:
+            if lang.get(attr) not in (None, "en-US") or (attr == _W_VAL and lang.get(attr) != "en-US"):
+                lang.set(attr, "en-US")
+                changed += 1
     return changed
 
 

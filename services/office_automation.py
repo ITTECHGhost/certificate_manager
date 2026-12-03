@@ -106,10 +106,24 @@ def generate_pdf_from_docx(docx_path: str) -> str | None:
 
     def job(word):
         doc = word.Documents.Open(abs_docx, ReadOnly=True, AddToRecentFiles=False)
+        # Word's «Numeral» option set to Hindi (SERVER laptop, 2026-12-03) drew Arabic-Indic
+        # digits in English certificates. Use «Context» (digits follow the text language) for
+        # the export, then put the user's setting back.
+        old_numeral = None
+        try:
+            old_numeral = word.Options.ArabicNumeral
+            word.Options.ArabicNumeral = 3  # wdNumeralContext
+        except Exception:
+            pass
         try:
             doc.SaveAs(abs_pdf, FileFormat=17)  # 17 = wdFormatPDF
         finally:
             doc.Close(False)
+            if old_numeral is not None:
+                try:
+                    word.Options.ArabicNumeral = old_numeral
+                except Exception:
+                    pass
         return abs_pdf
 
     try:
