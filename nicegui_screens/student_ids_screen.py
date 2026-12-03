@@ -186,13 +186,16 @@ async def _open_fix(row: dict) -> None:
                 preview.set_visibility(False)
             ui.button("اختيار صورة أخرى", icon="photo_library",
                       on_click=lambda: _pick_photo(row, preview)).props("flat")
+            accept = ui.checkbox("قبول الصورة كما هي (تجاهل ملاحظات الخلفية والمقاس)",
+                                 value=bool(row.get("photo_ok")))
         with ui.row().classes("w-full justify-end gap-2"):
             ui.button("إلغاء", on_click=dlg.close).props("flat")
-            ui.button("حفظ", icon="save", on_click=lambda: _save_fix(row, inputs, dlg))
+            ui.button("حفظ", icon="save", on_click=lambda: _save_fix(row, inputs, dlg, accept.value))
     dlg.open()
 
 
-async def _save_fix(row: dict, inputs: dict, dlg) -> None:
+async def _save_fix(row: dict, inputs: dict, dlg, photo_ok: bool = False) -> None:
+    row["photo_ok"] = bool(photo_ok)
     for key, _label in FIX_FIELDS:
         row[key] = (inputs[key].value or "").strip()
     try:

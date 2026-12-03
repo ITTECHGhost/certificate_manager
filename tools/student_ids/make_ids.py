@@ -587,7 +587,10 @@ def load(xlsx_path, zip_path, data_dir, check_photos=True, stats=None):
 def recheck(row):
     """problems [Arabic] of one row after the user edited it (data + chosen photo)"""
     data, _ = _photo_data(row, {})
-    return check_data(_tup(row)) + check_photo(data)[1]
+    img, why = check_photo(data)
+    if img is not None and row.get("photo_ok"):
+        why = []   # accepted as it is
+    return check_data(_tup(row)) + why
 
 
 def _photo_data(row, zips):
@@ -643,6 +646,8 @@ def render(rows, issue, issue1, expiry, data_dir, out_dir, front, back, only_new
                     already += 1
                     continue
             img, why = check_photo(data)
+            if img is not None and row.get("photo_ok"):
+                why = []   # «قبول الصورة كما هي»: user accepted the photo despite the checks
             why = check_data(r) + why
             if why:
                 note = " (لديه هوية سابقة)" if old else ""
