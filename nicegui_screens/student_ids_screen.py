@@ -285,6 +285,7 @@ async def _on_xlsx(e) -> None:
         ui.notify("اختر ملف Excel بامتداد xlsx", type="negative")
         return
     STATE["xlsx"] = _save_input(name, data)
+    _show_chosen("xlsx")
     ui.notify(f"تم حفظ ملف الاستمارة: {name}", type="positive")
 
 
@@ -294,6 +295,7 @@ async def _on_zip(e) -> None:
         ui.notify("اختر ملف مضغوط للصور", type="negative")
         return
     STATE["zip"] = _save_input(name, data)
+    _show_chosen("zip")
     try:
         mk = _make_ids()
         STATE["photo_names"] = await run.io_bound(mk.photo_names, STATE["zip"])
@@ -310,6 +312,7 @@ async def _on_image(e, prefix: str) -> None:
         ui.notify("اختر صورة PNG أو JPG", type="negative")
         return
     STATE[prefix] = _save_input(name, data, prefix=prefix)
+    _show_chosen(prefix)
     _remember()
     ui.notify(f"تم حفظ صورة {'الوجه الأمامي' if prefix == 'front' else 'الوجه الخلفي'}", type="positive")
 
@@ -336,6 +339,16 @@ async def _read_files() -> None:
         ui.notify(f"تعذّرت القراءة: {ex}", type="negative")
     finally:
         STATE["busy"] = False
+
+
+_FILE_LABELS: dict = {}  # «الملف المختار: …» under each upload box
+
+
+def _show_chosen(key: str) -> None:
+    lbl = _FILE_LABELS.get(key)
+    if lbl is not None:
+        path = STATE.get(key)
+        lbl.set_text(f"✔ الملف المختار: {os.path.basename(path)}" if path else "لم يُختر ملف بعد")
 
 
 _WIDGETS: dict = {}  # the «إنشاء البطاقات» button and its spinner (set by build_student_ids_page)
@@ -471,15 +484,23 @@ def build_student_ids_page() -> None:
             with ui.column().classes("flex-1 min-w-[260px]"):
                 clear_when_done(ui.upload(label="ملف الاستمارة (xlsx)", auto_upload=True,
                                           on_upload=_on_xlsx).props('accept=".xlsx" flat bordered').classes("w-full"))
+                _FILE_LABELS["xlsx"] = ui.label("").classes("app-caption font-bold").props("dir=auto")
+                _show_chosen("xlsx")
                 clear_when_done(ui.upload(label="ملف الصور (مضغوط)", auto_upload=True,
                                           on_upload=_on_zip).props('accept=".zip" flat bordered').classes("w-full"))
+                _FILE_LABELS["zip"] = ui.label("").classes("app-caption font-bold").props("dir=auto")
+                _show_chosen("zip")
             with ui.column().classes("flex-1 min-w-[260px]"):
                 clear_when_done(ui.upload(label="صورة الوجه الأمامي", auto_upload=True,
                                           on_upload=lambda e: _on_image(e, "front"))
                                 .props('accept=".png,.jpg,.jpeg" flat bordered').classes("w-full"))
+                _FILE_LABELS["front"] = ui.label("").classes("app-caption font-bold").props("dir=auto")
+                _show_chosen("front")
                 clear_when_done(ui.upload(label="صورة الوجه الخلفي", auto_upload=True,
                                           on_upload=lambda e: _on_image(e, "back"))
                                 .props('accept=".png,.jpg,.jpeg" flat bordered').classes("w-full"))
+                _FILE_LABELS["back"] = ui.label("").classes("app-caption font-bold").props("dir=auto")
+                _show_chosen("back")
 
         with ui.row().classes("w-full gap-4"):
             UI.text_input("تاريخ الإصدار (يوم/شهر/سنة)", value=STATE["issue"], placeholder="23/11/2026",
