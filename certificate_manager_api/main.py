@@ -180,6 +180,12 @@ async def user_token_guard(request: Request, call_next):
     return await call_next(request)
 
 
+# Counts the bytes of a server-update upload as they arrive (outermost, so nothing before it
+# can hold the body back unseen); state shown by /api/admin/server-update/status.
+from upload_watch import UploadWatch  # noqa: E402
+app.add_middleware(UploadWatch)
+
+
 def _check_perm(user, key, what):
     gen = get_db()
     conn = next(gen)

@@ -21,8 +21,10 @@ from pathlib import Path
 from typing import Optional
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
+from starlette.concurrency import run_in_threadpool
 
 from deps import get_db
+import upload_watch
 from routers.personnel import _authenticate_user
 
 logger = logging.getLogger("server_update")
@@ -126,7 +128,20 @@ def build_status(base: Path = UPDATES_DIR, api_dir: Path = API_DIR) -> dict:
         "https_ready": (api_dir / "certs" / "server.crt").exists(),
         "mode_request": read_json(base / "mode.json"),
         "mode_result": read_json(base / "mode_status.json"),
+        "receive": upload_watch.snapshot(),
+        "log_live": _live_log(read_json(p["status"])),
     }
+
+
+def _live_log(last: Optional[dict]) -> list:
+    """Last lines of the log of an update that is running now (the Settings card shows them)."""
+    if not last or last.get("state") != "running" or not last.get("log"):
+        return []
+    try:
+        with open(last["log"], encoding="utf-8", errors="replace") as f:
+            return [ln.rstrip() for ln in f.readlines()[-15:]]
+    except OSError:
+        return []
 
 
 def server_https(api_dir: Path = API_DIR) -> bool:
@@ -149,22 +164,46 @@ async def upload_update(
 ):
     logger.info(f"Server update upload fully received from {username}: {file.filename}, run_at={run_at}")
     try:
-        user = _require_admin(conn, username, password)
+        upload_watch.set_state(state="checking", step="حفظ الملف على الخادم")
+        tmp, h = await _save_tmp(file)
+        # password check, zip check and storing are blocking work: run them off the event loop
+        return await run_in_threadpool(_store_upload, tmp, h, username, password, run_at, conn)
     except HTTPException as exc:
-        logger.warning(f"Server update upload refused: {exc.detail}")
+        upload_watch.set_state(state="failed", message=str(exc.detail))
         raise
+    except Exception as exc:
+        upload_watch.set_state(state="failed", message=f"خطأ في الخادم: {exc}")
+        logger.exception("Server update upload failed")
+        raise
+
+
+async def _save_tmp(file: UploadFile):
+    """Copies the received file to incoming\\.upload.tmp; returns (path, sha256 object)."""
     p = _paths(UPDATES_DIR)
     p["incoming"].mkdir(parents=True, exist_ok=True)
-    current = read_json(p["status"]) or {}
-    if current.get("state") == "running":
-        raise HTTPException(status_code=409, detail="يوجد تحديث قيد التنفيذ الآن")
-
     tmp = p["incoming"] / ".upload.tmp"
     h = hashlib.sha256()
     with open(tmp, "wb") as out:
         while chunk := await file.read(1024 * 1024):
             out.write(chunk)
             h.update(chunk)
+    return tmp, h
+
+
+def _store_upload(tmp: Path, h, username: str, password: str, run_at: str, conn) -> dict:
+    upload_watch.set_state(step="التحقق من كلمة المرور")
+    try:
+        user = _require_admin(conn, username, password)
+    except HTTPException as exc:
+        tmp.unlink(missing_ok=True)
+        logger.warning(f"Server update upload refused: {exc.detail}")
+        raise
+    upload_watch.set_state(step="فحص ملف التحديث")
+    p = _paths(UPDATES_DIR)
+    current = read_json(p["status"]) or {}
+    if current.get("state") == "running":
+        tmp.unlink(missing_ok=True)
+        raise HTTPException(status_code=409, detail="يوجد تحديث قيد التنفيذ الآن")
     try:
         version = zip_version(tmp)
         when = parse_run_at(run_at)
@@ -194,6 +233,7 @@ async def upload_update(
     }
     p["pending"].write_text(json.dumps(pending, ensure_ascii=False, indent=2), encoding="utf-8")
     logger.info(f"Server update {version} stored, runs at {pending['run_at']}")
+    upload_watch.set_state(state="stored", step=f"تم حفظ التحديث {version}", message="")
     return {"status": "success", "pending": pending, "updater_running": build_status()["updater_running"]}
 
 

@@ -30,6 +30,45 @@ def get_status() -> Optional[Dict[str, Any]]:
     return None
 
 
+def describe_receive(receive: Optional[dict]) -> str:
+    """One line on what the server got of the upload (from /status 'receive'), or ''."""
+    r = receive or {}
+    if not r:
+        return ""
+    got, total = (r.get("received") or 0) / 1048576, (r.get("total") or 0) / 1048576
+    pct = f" ({got * 100 / total:.0f}%)" if total else ""
+    amount = f"{got:.1f} من {total:.1f} MB{pct}"
+    state = r.get("state")
+    if state == "receiving":
+        return f"الخادم يستلم الملف: {amount}"
+    if state == "checking":
+        return f"الخادم استلم الملف كاملاً — {r.get('step') or 'جاري التحقق'}"
+    if state == "stored":
+        return r.get("step") or "تم حفظ التحديث على الخادم"
+    if state == "failed":
+        return f"توقف على الخادم: {r.get('message') or 'سبب غير معروف'} (استلم {amount})"
+    return ""
+
+
+def diagnose(receive: Optional[dict], sent: int, total: int, error: str) -> str:
+    """Plain reason for a failed upload, using what the server says it received."""
+    r = receive or {}
+    if not r or not r.get("started_at"):
+        return ("لم يصل الطلب إلى الخادم أبداً: تأكد أن الخادم محدّث إلى 2.6.5 أو أحدث، "
+                "وأن الاتصال بالشبكة يعمل.")
+    got = r.get("received") or 0
+    if r.get("state") == "failed":
+        return f"الخادم أوقف الرفع: {r.get('message')}"
+    if r.get("state") == "receiving" and got < (r.get("total") or total):
+        if sent >= total:
+            return (f"هذا الجهاز أرسل الملف كاملاً لكن الخادم استلم {got / 1048576:.1f} MB فقط: "
+                    "شيء في الطريق (جدار حماية/برنامج حماية/الشبكة) يحجز البيانات.")
+        return f"انقطع الإرسال بعد {sent / 1048576:.1f} MB: {error}"
+    if r.get("state") == "checking":
+        return f"الخادم استلم الملف وتوقف عند: {r.get('step')} — {error}"
+    return error
+
+
 def _detail(resp) -> str:
     try:
         return str(resp.json().get("detail") or resp.text[:200])

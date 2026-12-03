@@ -161,10 +161,8 @@ if ($installed) {
 } else {
     Write-Host "Installed server version is unknown (installed before 2.3.0)."
 }
-if (-not $Yes) {
-    $answer = Read-Host "Update the server to $version now? The API stops for about a minute. (y/n)"
-    if ($answer -notmatch '^(y|yes)$') { Fail "Cancelled. Nothing was changed." }
-}
+# No y/n question (2026-12-03): running Update.bat is the decision; close the window now to stop.
+Write-Host "Updating the server to $version. The API stops for about a minute." -ForegroundColor Cyan
 
 # 3. Server code + database
 $setup = Get-ChildItem (Join-Path $here "server") -Filter setup_server.ps1 -Recurse | Select-Object -First 1

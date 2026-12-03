@@ -335,7 +335,14 @@ class ServerMixin:
                             ui.label("بانتظار تحويل وضع الاتصال خلال دقيقة").classes("app-caption")
                         elif res and res.get("state") == "failed":
                             ui.label(f"فشل التحويل: {res.get('message', '')}").classes("app-chip app-chip--warning")
+                    recv = su.describe_receive(st.get("receive")) if st else ""
+                    if recv:
+                        ui.label(f"آخر رفع: {recv}").classes("app-caption")
                     last = (state.get("status") or {}).get("last") or {}
+                    if last.get("state") == "running":
+                        ui.label(f"جاري تثبيت التحديث {last.get('version', '')} الآن...").classes("app-chip app-chip--accent")
+                        if st.get("log_live"):
+                            ui.label("\n".join(st["log_live"])).classes("app-caption whitespace-pre-wrap").style("direction:ltr")
                     if last.get("state") == "failed" and last.get("log_tail"):
                         with ui.expansion("سجل آخر محاولة").classes("w-full"):
                             ui.label("\n".join(last["log_tail"])).classes("app-caption whitespace-pre-wrap").style("direction:ltr")
@@ -395,12 +402,25 @@ class ServerMixin:
                         return
                 upload_progress.start("جاري الاتصال بالخادم...")
                 send_btn.disable()
+                sent = {"n": 0, "t": 1}
+
+                def _report(s, t):
+                    sent["n"], sent["t"] = s, t
+                    upload_progress.report(s, t)
+                state["uploading"] = True
+                server_label.set_text("بانتظار رد الخادم...")
+                server_label.set_visibility(True)
                 try:
                     ok, msg, pending = await run.io_bound(
-                        su.upload, state["zip"], self.session.username, password, run_at, upload_progress.report)
+                        su.upload, state["zip"], self.session.username, password, run_at, _report)
                 finally:
+                    state["uploading"] = False
                     upload_progress.stop()
                     send_btn.enable()
+                if not ok:   # say WHERE it stopped, from what the server itself received
+                    st = await run.io_bound(su.get_status) or {}
+                    msg = su.diagnose(st.get("receive"), sent["n"], sent["t"], msg)
+                server_label.set_visibility(False)
                 # The result stays on the card (and in a notification that waits to be closed):
                 # an 8-second toast after a several-minute upload was easy to miss.
                 if ok:
@@ -442,8 +462,21 @@ class ServerMixin:
             from nicegui_ui.transfer_progress import TransferProgress
             upload_progress = TransferProgress("إرسال التحديث إلى الخادم",
                                                done_text="اكتمل الإرسال، الخادم يتحقق من الملف...")
+            # What the SERVER says it has received, every 3 s during the upload (2026-12-03)
+            server_label = ui.label("").classes("app-caption font-semibold")
+            server_label.set_visibility(False)
             result_label = ui.label("").classes("app-chip")
             result_label.set_visibility(False)
+
+            async def _tick():
+                if state.get("uploading"):
+                    st = await run.io_bound(su.get_status)
+                    line = su.describe_receive((st or {}).get("receive"))
+                    if line and state.get("uploading"):
+                        server_label.set_text(line)
+                elif ((state.get("status") or {}).get("last") or {}).get("state") == "running":
+                    await _refresh()   # the update is installing: show its log as it goes
+            ui.timer(3, _tick)
 
             with ui.row().classes("w-full justify-end gap-2"):
                 UI.secondary_button("تفعيل الاتصال المشفّر", icon="lock", on_click=_confirm_https)
