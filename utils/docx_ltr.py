@@ -16,9 +16,16 @@ _HINT = qn("w:hint")
 
 
 def is_english_template(template_name: str) -> bool:
-    """Template names look like «year - Temp - En - male.docx»."""
-    parts = [p.strip().lower() for p in str(template_name or "").replace(".docx", "").split(" - ")]
-    return "en" in parts
+    """Template names look like «year - Temp - En - male.docx»: «En» must be a whole part.
+
+    Do not test `"en" in name`: «postgrad - evening - Ar» contains it (2026-12-08).
+    The word «English» (old database records) also counts.
+    """
+    name = str(template_name or "").strip().lower()
+    if name.endswith(".docx"):
+        name = name[:-5]
+    parts = [p.strip() for p in name.split(" - ")]
+    return "en" in parts or "english" in name
 
 
 def _clean(root) -> int:

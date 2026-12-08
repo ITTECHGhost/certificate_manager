@@ -527,3 +527,5 @@ Moved from cerebrum.md on 2026-11-20. Never read whole: grep for the file/featur
   average. Cause: template runs carry rFonts w:hint="cs" (Word treats digits as Arabic) — force_ltr now drops it.
   Also office_automation set ArabicNumeral=3 (that is «System» = Windows locale), not 2 «Context»; fixed.
   Empty name after "We certify that" = the student has no full_name_en in the DB (data, not code).
+- 2026-12-08: English template detection used `"en" in name` -> «postgrad - evening - Ar» counted as English
+  (Western digits, English grade words). Always use utils.docx_ltr.is_english_template.

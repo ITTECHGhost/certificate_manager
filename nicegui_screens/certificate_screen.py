@@ -951,7 +951,7 @@ class CertificateScreen:
         student_id = self.student_full_data.get("id") or self.student_full_data.get("student_id")
 
         # Prepare options dictionary
-        is_en = "en" in tpl_name.lower() or "eng" in tpl_name.lower()
+        is_en = is_english_template(tpl_name)
         options = {
             "is_english": is_en,
             "certificate_number": cert_num,

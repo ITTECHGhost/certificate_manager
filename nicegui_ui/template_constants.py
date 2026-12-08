@@ -8,6 +8,7 @@ import logging
 from typing import Dict, Any, List, Optional
 
 import app_paths
+from utils.docx_ltr import is_english_template
 
 log = logging.getLogger(__name__)
 
@@ -182,7 +183,7 @@ def register_template(key_or_filename: str, display_name: str, **meta) -> bool:
     existing = config.get(key, {})
 
     filename = meta.get("file") or existing.get("file") or f"{key}.docx"
-    lang = meta.get("lang") or existing.get("lang") or ("En" if "en" in display_name.lower() or "en" in key.lower() else "Ar")
+    lang = meta.get("lang") or existing.get("lang") or ("En" if is_english_template(key) or is_english_template(display_name) else "Ar")
     system = meta.get("system") or existing.get("system") or ("Semester" if "sem" in display_name.lower() or "sem" in key.lower() else ("Master" if "master" in display_name.lower() or "master" in key.lower() else "Annual"))
     sbs = meta.get("sbs") if "sbs" in meta else existing.get("sbs", ("sbs" in display_name.lower() or "sbs" in key.lower()))
 
@@ -254,7 +255,7 @@ def get_template_info(raw_name: Optional[str]) -> Dict[str, Any]:
     # 3. Dynamic heuristic mapping for legacy database records
     # (e.g. 'year - Temp - Ar - D - SBS', 'graduation', 'ARABIC', 'English')
     lower = key.lower()
-    is_en = "en" in lower or "english" in lower
+    is_en = is_english_template(key)
     is_master = "master" in lower
     is_sem = "sem" in lower
     is_sbs = "sbs" in lower or "grade" in lower or "d -" in lower or "درجات" in lower

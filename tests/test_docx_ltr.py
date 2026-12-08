@@ -46,3 +46,19 @@ def test_complex_script_font_hint_removed(tmp_path):
     assert force_ltr(path) >= 1
     body = Document(path).element
     assert not [f for f in body.iter(qn("w:rFonts")) if f.get(qn("w:hint")) == "cs"]
+
+
+def test_english_detection_not_fooled_by_words_containing_en():
+    # "evening" contains "en": these Arabic templates were treated as English (2026-12-08)
+    for name in ("postgrad - evening - Ar - female.docx", "postgrad - evening - Ar - male",
+                 "semester - Temp - Ar", "ARABIC", "graduation", ""):
+        assert not is_english_template(name), name
+    for name in ("language - En - female.docx", "master - Temp - En", "English", "year - Temp - EN - D - SBS"):
+        assert is_english_template(name), name
+
+
+def test_template_constants_use_the_same_check():
+    from nicegui_ui.template_constants import get_template_info
+    assert get_template_info("postgrad - evening - Ar - male").get("lang") == "Ar"
+    assert get_template_info("some legacy - evening - Ar").get("lang") == "Ar"
+    assert get_template_info("English").get("lang") == "En"
