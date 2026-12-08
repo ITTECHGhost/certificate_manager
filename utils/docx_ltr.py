@@ -12,6 +12,7 @@ _W_VAL = qn("w:val")
 _RTL_TAGS = (qn("w:rtl"), qn("w:bidi"), qn("w:rtlGutter"))
 _CS_TAGS = (qn("w:cs"), qn("w:bCs"), qn("w:iCs"), qn("w:szCs"))
 _LANG_ATTRS = (_W_VAL, qn("w:bidi"), qn("w:eastAsia"))
+_HINT = qn("w:hint")
 
 
 def is_english_template(template_name: str) -> bool:
@@ -30,6 +31,12 @@ def _clean(root) -> int:
     for el in list(root.iter(*_CS_TAGS)):
         el.getparent().remove(el)
         changed += 1
+    # rFonts w:hint="cs" makes Word treat digits/brackets as Arabic text, so they still came out
+    # Arabic-Indic (order number, average) after the marks above were gone (SERVER laptop, 2026-12-08).
+    for fonts in root.iter(qn("w:rFonts")):
+        if fonts.get(_HINT) == "cs":
+            del fonts.attrib[_HINT]
+            changed += 1
     for lang in root.iter(qn("w:lang")):
         for attr in _LANG_ATTRS:
             if lang.get(attr) not in (None, "en-US") or (attr == _W_VAL and lang.get(attr) != "en-US"):

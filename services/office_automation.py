@@ -112,7 +112,7 @@ def generate_pdf_from_docx(docx_path: str) -> str | None:
         old_numeral = None
         try:
             old_numeral = word.Options.ArabicNumeral
-            word.Options.ArabicNumeral = 3  # wdNumeralContext
+            word.Options.ArabicNumeral = 2  # wdNumeralContext (3 is wdNumeralSystem = Windows locale)
         except Exception:
             pass
         try:

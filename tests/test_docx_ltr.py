@@ -32,3 +32,17 @@ def test_rtl_marks_removed_and_language_english(tmp_path):
 def test_only_english_templates():
     assert is_english_template("year - Temp - En - male.docx")
     assert not is_english_template("year - Temp - Ar - male.docx")
+
+
+def test_complex_script_font_hint_removed(tmp_path):
+    # w:hint="cs" makes Word treat digits as Arabic text -> Arabic-Indic digits (SERVER laptop, 2026-12-08)
+    path = str(tmp_path / "h.docx")
+    doc = Document()
+    run = doc.add_paragraph().add_run("Order No. (13439/13/3), average (57.833)")
+    fonts = OxmlElement("w:rFonts")
+    fonts.set(qn("w:hint"), "cs")
+    run._r.get_or_add_rPr().append(fonts)
+    doc.save(path)
+    assert force_ltr(path) >= 1
+    body = Document(path).element
+    assert not [f for f in body.iter(qn("w:rFonts")) if f.get(qn("w:hint")) == "cs"]

@@ -523,3 +523,7 @@ Moved from cerebrum.md on 2026-11-20. Never read whole: grep for the file/featur
   app_keys.json "permission_enforce": false = only logs «[perm audit]»; set true after the roles
   are ticked (SERVER laptop) — then refused calls get 403. Offline /sync replay is not checked.
 - Custom roles saved before this lack the new keys (printers/update tabs hide): tick them in the role.
+- 2026-12-08 (SERVER laptop): English certificate still showed Arabic-Indic digits in the order number and
+  average. Cause: template runs carry rFonts w:hint="cs" (Word treats digits as Arabic) — force_ltr now drops it.
+  Also office_automation set ArabicNumeral=3 (that is «System» = Windows locale), not 2 «Context»; fixed.
+  Empty name after "We certify that" = the student has no full_name_en in the DB (data, not code).

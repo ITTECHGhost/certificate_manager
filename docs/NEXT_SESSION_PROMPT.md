@@ -1,4 +1,4 @@
-# Next session (written 2026-11-23, DEV laptop)
+# Next session (written 2026-12-08, SERVER laptop)
 
 Read CLAUDE.md, docs/TODO.md, then this. Do not re-scan the codebase.
 
@@ -16,5 +16,8 @@ State: release 2.6.0 is on the server. All commits up to b331948 are pushed.
    F:\CR_PY\student_ids_build\dist\make_ids.exe (not in git). Test copies: student_ids_build\test*
    (real data - user to delete). NOTE: the 2.6.2 release stash had swept this file; restored from stash@{0}.
 8. Next (user wants): student affairs (registration_web) merged with the main app - plan first.
+
+9. DONE 2026-12-08: English certificate Arabic-Indic digits fixed (utils/docx_ltr.py drops w:hint="cs";
+   office_automation ArabicNumeral 3->2). Next: warn when an English certificate has no full_name_en.
 
 Never commit the user's templets/ changes. Tests: `py -3 -m pytest -q` (test_api_golden known failing).
