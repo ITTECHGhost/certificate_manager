@@ -341,6 +341,12 @@ def extract_attempts(courses: list, is_english: bool = False) -> list:
 # 4. Data Transformation & Jinja2 Template Context Generator
 # =============================================================================
 
+def missing_english_name(data: Dict[str, Any]) -> bool:
+    """True when the student has no English name: an English certificate would print it blank."""
+    student_info = data.get("student_info") or data
+    return not str(student_info.get("full_name_en") or "").strip()
+
+
 def _format_demographics(ctx: Dict[str, Any], data: Dict[str, Any], is_english: bool) -> None:
     student_info = data.get("student_info") or data
     settings = data.get("settings") or data

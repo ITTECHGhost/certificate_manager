@@ -18,6 +18,8 @@ State: release 2.6.0 is on the server. All commits up to b331948 are pushed.
 8. Next (user wants): student affairs (registration_web) merged with the main app - plan first.
 
 9. DONE 2026-12-08: English certificate Arabic-Indic digits fixed (utils/docx_ltr.py drops w:hint="cs";
-   office_automation ArabicNumeral 3->2). Next: warn when an English certificate has no full_name_en.
+   office_automation ArabicNumeral 3->2). DONE same day: English certificate refused with a warning when full_name_en is empty.
+10. NEXT: certificate_screen.py is_en uses `"en" in tpl_name.lower()` -> «postgrad - evening - Ar» counts as
+   English ("evening"). Use utils.docx_ltr.is_english_template. Ask the user first.
 
 Never commit the user's templets/ changes. Tests: `py -3 -m pytest -q` (test_api_golden known failing).

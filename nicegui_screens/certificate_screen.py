@@ -940,6 +940,13 @@ class CertificateScreen:
             UI.notify(f"القالب غير موجود: {tpl_path}", type="negative")
             return False
 
+        # English certificate for a student with no English name: the name would print blank.
+        from utils.docx_ltr import is_english_template
+        from cert_repository import missing_english_name
+        if is_english_template(tpl_name) and missing_english_name(self.student_full_data):
+            UI.notify("لا يوجد اسم إنكليزي لهذا الطالب. أضفه في بيانات الطالب ثم أعد إصدار الوثيقة الإنكليزية.", type="warning")
+            return False
+
         cert_num = ""  # printed without a number; staff write it by hand
         student_id = self.student_full_data.get("id") or self.student_full_data.get("student_id")
 
