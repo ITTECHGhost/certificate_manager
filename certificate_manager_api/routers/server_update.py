@@ -25,6 +25,7 @@ from starlette.concurrency import run_in_threadpool
 
 from deps import get_db
 import upload_watch
+import updater_task
 from routers.personnel import _authenticate_user
 
 logger = logging.getLogger("server_update")
@@ -149,9 +150,36 @@ def server_https(api_dir: Path = API_DIR) -> bool:
     return str(s.get("https")).lower() == "true"
 
 
+_last_auto_repair = {"t": 0.0}
+
+
+def auto_repair(force: bool = False) -> None:
+    """Repairs and starts the update task in the background, at most every 5 minutes."""
+    import threading
+    import time as _t
+    if not str(UPDATES_DIR).replace("\\", "/").startswith("C:/AppServ"):
+        return   # only on an installed server, never on the DEV laptop
+    if not force and _t.monotonic() - _last_auto_repair["t"] < 300:
+        return
+    _last_auto_repair["t"] = _t.monotonic()
+    threading.Thread(target=updater_task.repair_and_run, daemon=True).start()
+
+
 @router.get("/status")
 def get_status():
-    return build_status()
+    st = build_status()
+    if not st["updater_running"]:   # the task stopped: the server fixes it itself
+        auto_repair()
+    return st
+
+
+@router.post("/repair")
+def repair_task(username: str = Form(...), password: str = Form(...), conn=Depends(get_db)):
+    """Settings button «إصلاح وتشغيل المهمة»: check, create/turn on and start the update task."""
+    _require_admin(conn, username, password)
+    res = updater_task.repair_and_run()
+    logger.info(f"Server update task repair by {username}: {res}")
+    return res
 
 
 @router.post("/upload")
@@ -234,6 +262,8 @@ def _store_upload(tmp: Path, h, username: str, password: str, run_at: str, conn)
     p["pending"].write_text(json.dumps(pending, ensure_ascii=False, indent=2), encoding="utf-8")
     logger.info(f"Server update {version} stored, runs at {pending['run_at']}")
     upload_watch.set_state(state="stored", step=f"تم حفظ التحديث {version}", message="")
+    if run_at == "now":   # start installing at once, and repair the task if it stopped
+        auto_repair(force=True)
     return {"status": "success", "pending": pending, "updater_running": build_status()["updater_running"]}
 
 

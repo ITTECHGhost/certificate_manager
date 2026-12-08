@@ -324,8 +324,14 @@ class ServerMixin:
                     for key in ("pending", "last"):
                         if lines[key]:
                             ui.label(lines[key]).classes("app-caption")
+                    if state.get("uploading"):
+                        ui.label("الخادم مشغول باستلام ملف التحديث").classes("app-caption")
                     if lines["warning"]:
-                        ui.label(lines["warning"]).classes("app-chip app-chip--warning")
+                        with ui.row().classes("items-center gap-2"):
+                            ui.label(lines["warning"]).classes("app-chip app-chip--warning")
+                            if not (state.get("status") or {}).get("updater_running", True):
+                                UI.secondary_button("إصلاح وتشغيل المهمة", icon="build",
+                                                    on_click=lambda: _ask_password("تأكيد إصلاح مهمة التحديث", _repair))
                     st = state.get("status") or {}
                     if st:
                         mode_txt = "مشفّر" if st.get("https") else "غير مشفّر"
@@ -348,7 +354,12 @@ class ServerMixin:
                             ui.label("\n".join(last["log_tail"])).classes("app-caption whitespace-pre-wrap").style("direction:ltr")
 
             async def _refresh():
-                state["status"] = await run.io_bound(su.get_status)
+                st = await run.io_bound(su.get_status)
+                # During an upload the line is busy and the 5 s status call may get no answer:
+                # keep the last known state instead of showing «الخادم غير متصل» (2026-12-08)
+                if st is None and state.get("uploading"):
+                    return
+                state["status"] = st
                 _status_view.refresh()
 
             _status_view()
@@ -408,6 +419,7 @@ class ServerMixin:
                     sent["n"], sent["t"] = s, t
                     upload_progress.report(s, t)
                 state["uploading"] = True
+                _status_view.refresh()
                 server_label.set_text("بانتظار رد الخادم...")
                 server_label.set_visibility(True)
                 try:
@@ -433,6 +445,11 @@ class ServerMixin:
                                      + ("app-chip--accent" if ok else "app-chip--danger"))
                 result_label.set_visibility(True)
                 ui.notification(text, type="positive" if ok else "negative", timeout=None, close_button="إغلاق")
+                await _refresh()
+
+            async def _repair(password: str):
+                ok, msg = await run.io_bound(su.repair_task, self.session.username, password)
+                ui.notification(msg, type="positive" if ok else "negative", timeout=None, close_button="إغلاق")
                 await _refresh()
 
             async def _cancel(password: str):

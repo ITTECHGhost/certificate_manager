@@ -17,14 +17,17 @@ class _FakeUpload:
     def reset(self):
         self.was_reset = True
 
+    def run_method(self, name):
+        self.ran = name
+
 
 def test_clear_when_done_resets_on_finish():
     from nicegui_ui.upload_utils import clear_when_done
     up = _FakeUpload()
     assert clear_when_done(up) is up
     assert not up.was_reset
-    up.handlers["finish"](None)
-    assert up.was_reset
+    up.handlers["added"](None)
+    assert up.ran == "removeUploadedFiles"  # the chosen file stays shown until the next pick
 
 
 def test_every_upload_box_clears_itself():

@@ -689,6 +689,10 @@
  ],
  [
   "POST",
+  "/api/admin/server-update/repair"
+ ],
+ [
+  "POST",
   "/api/admin/server-update/upload"
  ],
  [

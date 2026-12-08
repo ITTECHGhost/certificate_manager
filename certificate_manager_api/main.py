@@ -39,6 +39,11 @@ async def lifespan(app: FastAPI):
             _gen.close()
     except Exception as e:
         logger.warning(f"Order images were not moved to files yet: {e}")
+    try:  # the server-update task must exist and be on (2.6.7): fix it without commands on the server
+        from routers.server_update import auto_repair
+        auto_repair(force=True)
+    except Exception as e:
+        logger.warning(f"Server update task check skipped: {e}")
     yield
 
 

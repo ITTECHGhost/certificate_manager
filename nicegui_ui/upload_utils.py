@@ -18,8 +18,9 @@ async def read_upload(e) -> tuple[str, bytes]:
 
 
 def clear_when_done(upload):
-    """Empty the upload box once its files have been sent, so the next pick starts clean
-    (before, the finished file stayed listed and looked like it was still waiting).
-    The result of each file is shown by its handler's message. Returns the upload."""
-    upload.on("finish", lambda _e: upload.reset())
+    """Keep the chosen file shown in the box after it is sent (Quasar marks it done and shows
+    a picture as a thumbnail, any other file with its name and size), and clear it only when
+    the next file is picked, so the next pick starts clean (2026-12-08: an emptied box gave no
+    sign of what had been chosen). Returns the upload."""
+    upload.on("added", lambda _e: upload.run_method("removeUploadedFiles"))
     return upload

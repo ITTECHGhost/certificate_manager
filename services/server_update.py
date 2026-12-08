@@ -175,6 +175,25 @@ def upload(zip_path: str, username: str, password: str, run_at: str = "now",
         return False, f"تعذر رفع التحديث: {e}", None
 
 
+def repair_task(username: str, password: str) -> Tuple[bool, str]:
+    """Asks the server to check, turn on and start its update task. Returns (ok, Arabic text)."""
+    try:
+        resp = api_client.post(f"{get_api_url()}{BASE}/repair",
+                               data={"username": username, "password": password}, timeout=60.0)
+    except Exception as e:
+        return False, f"تعذر الاتصال بالخادم: {e}"
+    if resp.status_code == 404:
+        return False, "الخادم أقدم من 2.6.7: ثبّت هذا الإصدار مرة واحدة بملف Update.bat على الخادم"
+    if resp.status_code != 200:
+        return False, _detail(resp)
+    r = resp.json()
+    done = {"created": "أُنشئت المهمة", "enabled": "فُعّلت المهمة"}
+    steps = "، ".join(done.get(a, a) for a in r.get("actions") or []) or "المهمة موجودة ومفعّلة"
+    if r.get("ok") and r.get("started"):
+        return True, f"{steps}، وبدأ تشغيلها الآن"
+    return False, f"{steps} — حالة المهمة: {r.get('state')}"
+
+
 def cancel(username: str, password: str) -> Tuple[bool, str]:
     if not is_online():
         return False, "يحتاج الاتصال بالخادم"
