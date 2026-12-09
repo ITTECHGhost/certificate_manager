@@ -69,6 +69,20 @@ function Find-Python {
     $found = Get-Command python.exe -All -ErrorAction SilentlyContinue | Where-Object { $_.Source -notmatch "WindowsApps" } | Select-Object -First 1 -ExpandProperty Source
     if (-not $found) { $found = (Invoke-NativeQuiet { py -3 -c "import sys; print(sys.executable)" }) }
     if (-not $found) { $found = Get-ChildItem "$env:ProgramFiles\Python3*\python.exe" -ErrorAction SilentlyContinue | Select-Object -Last 1 -ExpandProperty FullName }
+    # The update runs as SYSTEM (scheduled task): a per-user Python is not on its PATH.
+    # Use the Python the API service already runs with (pythonservice.exe sits under it).
+    if (-not $found) {
+        $svcKey = "HKLM:\SYSTEM\CurrentControlSet\Services\$serviceName"
+        $image = (Get-ItemProperty $svcKey -ErrorAction SilentlyContinue).ImagePath
+        if ($image) {
+            $dir = Split-Path ($image.Trim().Trim('"') -replace '"\s.*$', '') -Parent
+            while ($dir -and -not $found) {
+                if (Test-Path (Join-Path $dir "python.exe")) { $found = Join-Path $dir "python.exe" }
+                $dir = Split-Path $dir -Parent
+            }
+        }
+    }
+    if (-not $found) { $found = Get-ChildItem "C:\Users\*\AppData\Local\Programs\Python\Python3*\python.exe" -ErrorAction SilentlyContinue | Select-Object -Last 1 -ExpandProperty FullName }
     $found
 }
 $python = Find-Python
