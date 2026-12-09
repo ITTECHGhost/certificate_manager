@@ -68,3 +68,9 @@ backups/
 templets/.server_hashes.json
 cache/
 certificate_manager_api/order_images/
+
+# Scanned papers and student ID photos: real student data, never in git
+/scans/
+/student_ids/
+# Template versions the app moved aside
+templets/.deleted/

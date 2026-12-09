@@ -4,7 +4,8 @@ Existing management / archiving app, partly built and in use. Keep answers short
 
 ## 1. Session start
 - Read this file, then `docs/TODO.md` and `docs/NEXT_SESSION_PROMPT.md`. Read other files only when the task needs them.
-- `git fetch`; say if origin/main has commits this checkout lacks (pull only with the user's OK).
+- `git fetch`; say if origin/main has commits this checkout lacks (pull only with the user's OK). If behind, do not edit until the user decides.
+- List dirty files at start (`git status -s`); they are the user's. Commit only files this session changed.
 - Do NOT re-scan the codebase. The Project Map below is the source of truth; `.ai/anatomy.md` has more detail.
 - Live architecture rules: `.ai/rules.md` (short, always applies).
 - Lessons/bugs: `.ai/bug-ledger.md` — never read whole. `grep` it for the area you touch; before a release or a server/laptop update read `.ai/releases.md`.
@@ -19,7 +20,8 @@ Existing management / archiving app, partly built and in use. Keep answers short
 ## 3. Token discipline
 - Don't print whole files; show changed parts. Grep before reading large files.
 - Never read lock files, build output, venv, `old/`, media/uploads, DB dumps, `local_cache.db`.
-- Quiet test output (`pytest -q`); summarise long logs. Suggest `/compact` with a focus note when long.
+- Quiet test output: while working run only the touched test file (`pytest tests/test_x.py -q --tb=short`); full suite once before commit. Summarise long logs.
+- `docs/TODO.md` holds open work only; move done items to `docs/TODO_ARCHIVE.md`. Suggest `/compact` with a focus note when long.
 
 ## 4. Skills (only when the task matches; this file wins over any skill's "always")
 - writing-plans: features touching 3+ files; small tasks. executing-plans: INLINE only, no subagents unless asked.
@@ -32,6 +34,8 @@ Existing management / archiving app, partly built and in use. Keep answers short
 - Server-side validation for every form. Server enforces roles/units for anything that edits or deletes.
 - Paginate and search lists. Soft delete / archive over hard delete for important records.
 - DB changes only via `sql/migrations/NNNN_*.sql` + `sql/fixes/rollback_NNNN_*.sql`; the AI writes the files, the user runs them (dev DB first, after mysqldump to `F:\CR_PY\db_backups_dev`). The AI never writes to MySQL.
+- SQL targets MySQL 5.7: no CTEs (`WITH`), window functions, `JSON_TABLE`, `ADD COLUMN IF NOT EXISTS`. A UNIQUE index allows many NULLs, so `(x, deleted_at)` does not keep active rows unique: check in code or use a generated column.
+- Hard bans are also enforced by tools: `.claude/settings.json` (deny edits to `templets/` and secret files) and `scripts/hooks/pre-commit` (install once per laptop: `git config core.hooksPath scripts/hooks`).
 - Every write request is ONE transaction (all or nothing) — guarded by `tests/test_all_or_nothing.py`.
 - Secrets in env/config files outside git; never print keys or passwords. Never put real student data in git.
 - Word templates (`templets/`) are edited by the user only, then print-tested.
@@ -55,7 +59,7 @@ Then rewrite `docs/NEXT_SESSION_PROMPT.md` (≤25 lines) and tick `docs/TODO.md`
 - Run client: `py -3 main.py`. Run server (dev): `certificate_manager_api\start_server.bat`.
 - Tests: `py -3 -m pytest -q` (72 files; `-m mysql` for read-only tests against local MySQL).
 - Version: `app_version.py` (2.5.9).
-- `registration_web/` SEPARATE Django 5.2 program (Track B registration), own SQLite DB + uploads in `REGWEB_DATA_DIR` (default `F:\CR_PY\registration_data`, outside the repo), never touches MySQL. `regweb/` settings (env vars: REGWEB_SECRET_KEY, REGWEB_DEBUG, REGWEB_ALLOWED_HOSTS), `registry/` models (Student, StudentDocument, Hold, Request, RequestStep), `services.py` (hold ownership, send_request), `admin.py`. Own venv `registration_web\.venv`; tests: `cd registration_web; .venv\Scripts\python -m pytest -q`.
+- `registration_web/` SEPARATE Django program; its rules are in `registration_web/CLAUDE.md` (loaded when working there). Future units (Finance, Legal…) each get their own folder + `CLAUDE.md`; this file keeps only global rules + the certificate_manager map.
 
 ## Shared notes between the DEV laptop and the SERVER laptop
 Sessions run on two laptops (DEV: repo + build tools; SERVER: MySQL + API). Only this GitHub repo is shared.

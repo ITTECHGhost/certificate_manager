@@ -4,3 +4,4 @@
 *.sqlite3
 media/
 service_config.json
+trial_users.json

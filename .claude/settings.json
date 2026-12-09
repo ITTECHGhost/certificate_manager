@@ -1,0 +1,17 @@
+{
+  "permissions": {
+    "deny": [
+      "Edit(/templets/**)",
+      "Write(/templets/**)",
+      "Edit(**/db_config.json)",
+      "Write(**/db_config.json)",
+      "Edit(**/app_keys.json)",
+      "Write(**/app_keys.json)",
+      "Edit(**/server_config.json)",
+      "Write(**/server_config.json)",
+      "Read(**/local_cache.db)",
+      "Edit(**/local_cache.db)",
+      "Write(**/local_cache.db)"
+    ]
+  }
+}

@@ -1,0 +1,24 @@
+#!/bin/sh
+# Blocks commits that add or change secret / data files.
+# Install once per laptop:  git config core.hooksPath scripts/hooks
+# (Bypass only if you are sure: git commit --no-verify)
+
+blocked=$(git diff --cached --name-only --diff-filter=ACMR | grep -E \
+  -e '(^|/)db_config\.json$' \
+  -e '(^|/)app_keys\.json$' \
+  -e '(^|/)server_config\.json$' \
+  -e '(^|/)server_settings\.json$' \
+  -e '(^|/)\.storage_secret$' \
+  -e '\.(db|sqlite3|key|pem)$' \
+  -e '^scans/' \
+  -e '^student_ids/' \
+  -e '^templets/\.deleted/' \
+  -e '^tests/\.golden/')
+
+if [ -n "$blocked" ]; then
+  echo "pre-commit: blocked (secrets or student data):"
+  echo "$blocked" | sed 's/^/  /'
+  echo "Unstage them: git restore --staged <file>"
+  exit 1
+fi
+exit 0
