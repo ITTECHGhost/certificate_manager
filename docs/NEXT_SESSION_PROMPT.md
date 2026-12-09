@@ -1,20 +1,23 @@
-# Next session (written 2026-12-08, SERVER laptop)
+# Next session (written 2026-12-09, DEV laptop)
 
 Read CLAUDE.md, docs/TODO.md, then this. Do not re-scan the codebase.
 
-State: installed release 2.6.5. main is at 2553f6c (all pushed).
+State: release 2.6.7 built (dist\release\2.6.7) and pushed (main 0452382). Server laptop is still on 2.6.3:
+its update task (CertificateManagerServerUpdater) was not running, so the 2.6.6 upload waits uninstalled.
 
-0. DEV LAPTOP, FIRST: build and publish release 2.6.6 for all clients — steps in
-   docs/RELEASE_STEPS_2.6.6.md (ask the user before building; stash templets/ first).
-1. DONE 2026-12-08: English certificate Arabic-Indic digits fixed (utils/docx_ltr.py drops w:hint="cs";
-   office_automation ArabicNumeral 3->2). English certificate refused with a warning when full_name_en is empty.
-2. DONE 2026-12-08: English detection: certificate_screen + template_constants use
-   utils.docx_ltr.is_english_template («En» as a whole part, or «English»); «evening» no longer counts.
-   Check after the update: a «postgrad - evening - Ar» certificate -> Arabic digits and grade words.
-3. Check: were evening postgrad certificates issued with English digits before this? (reprint?)
-4. Waiting on user: rankings table photos (CSV columns + Gemini prompt).
-5. Student ID tool (tools/student_ids/make_ids.py): exe in F:\CR_PY\student_ids_build\dist (not in git);
-   test copies student_ids_build\test* hold real data - user to delete.
-6. Next (user wants): student affairs (registration_web) merged with the main app - plan first.
+1. SERVER LAPTOP, FIRST: copy CertificateManagerUpdate-2.6.7 there, double-click Update.bat (no y/n now).
+   Then Settings > Server update must show 2.6.7 and no «مهمة التحديث لا تعمل» warning.
+2. From 2.6.7 the server repairs/starts its own update task (certificate_manager_api/updater_task.py:
+   at start, after an upload «now», and from /status when stale; button «إصلاح وتشغيل المهمة»).
+   Uploads report what the server received (upload_watch.py) and where they stopped.
+3. Check on screen (not done): upload boxes keep the chosen file (thumbnail / zip icon, nicegui_ui/upload_utils.py
+   + theme.css), the repair button, the «busy receiving» line during an upload.
+4. English certificates: digits/brackets fixed (utils/docx_ltr.py, office_automation ArabicNumeral=2);
+   print one on the server laptop after it gets 2.6.7 to confirm.
+5. Templates: the user's current templets/ were committed with their OK on 2026-12-08 (5f0e548).
+   Builds take templets/ from git; .deleted, new_temp and *_files are never shipped.
+6. Later: permission_enforce on after the [perm audit] lines; evening postgrad certs issued before the fix (reprint?);
+   rankings table photos (waiting on user); student affairs (registration_web) merge — plan first.
 
-Never commit the user's templets/ changes. Tests: `py -3 -m pytest -q` (test_api_golden known failing).
+Build: stash only tracked user edits (docs/TODO.md, data/roles_config.json, data/user_roles.json), build, pop.
+Tests: `py -3 -m pytest -q` (all pass at 2.6.7).

@@ -92,3 +92,10 @@
 - [x] (2026-12-08) الشهادة الإنكليزية: أرقام هندية في رقم الأمر والمعدل — أُصلحت (w:hint="cs" + ArabicNumeral=2). الاسم الفارغ = لا يوجد اسم إنكليزي للطالب.
 - [x] (2026-12-08) تنبيه ومنع إصدار وثيقة إنكليزية لطالب بلا اسم إنكليزي (full_name_en فارغ).
 - [x] (2026-12-08 تمّ، كل المواضع تستخدم is_english_template) certificate_screen.py: is_en = "en" in tpl_name.lower() يعدّ قوالب «postgrad - evening - Ar» إنكليزية (كلمة evening) — يُستبدل بـ is_english_template.
+- [x] (2026-11-23) هويات الطلبة المؤقتة `tools/student_ids/make_ids.py`: فحص الصور والبيانات + `output\problems.xlsx` بأسباب عربية؛ الهويات للناجحين فقط. التجربة: 76 نجح، 28 مرفوض.
+- [x] (2026-12-08, 2.6.7) Server update card: during an upload «إصدار الخادم» shows «غير متاح (الخادم غير متصل)» — the 5 s status call fails while the upload uses the line; keep the last known state, say «مشغول باستلام الملف».
+- [x] (2026-12-08, 2.6.7) Every upload box: show what was chosen — image → small preview, zip/other → file icon + name (settings server update, student IDs, archive, imports…).
+- [x] (2026-12-08, 2.6.7: the server repairs/starts the task itself + button «إصلاح وتشغيل المهمة») Server update card: when «مهمة التحديث على الخادم لا تعمل», say how to fix it (Start-ScheduledTask) and offer to retry.
+- [ ] (2026-12-09) Install 2.6.7 on the SERVER laptop once by hand (Update.bat from CertificateManagerUpdate-2.6.7); then check: card shows 2.6.7, warning gone, a small update uploads and installs from Settings.
+- [ ] (2026-12-09) Check on screen: upload boxes keep the chosen file (picture preview, zip icon), repair button, «الخادم مشغول باستلام ملف التحديث».
+- [ ] (2026-12-09) Turn on permission_enforce after reading the [perm audit] lines in the server log; tick the new keys in custom roles.
