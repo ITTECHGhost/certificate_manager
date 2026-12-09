@@ -41,3 +41,4 @@
 - [ ] (2026-12-09) Check on screen: upload boxes keep the chosen file (picture preview, zip icon), repair button, «الخادم مشغول باستلام ملف التحديث».
 - [ ] (2026-12-09) Turn on permission_enforce after reading the [perm audit] lines in the server log; tick the new keys in custom roles.
 - [ ] (2026-12-09) Split rules per unit: each new unit (Finance, Legal…) gets its own folder + `CLAUDE.md` when it starts (registration_web done).
+- [ ] (2026-12-09) Copy the 8 year/semester templates with the photo box back (fixed copies made in a session scratchpad) into templets/, print-test, commit.
