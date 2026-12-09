@@ -143,6 +143,15 @@ from starlette.concurrency import run_in_threadpool  # noqa: E402
 _us.ENFORCE = bool(_json.load(open(APP_KEYS_FILE, encoding="utf-8-sig")).get("token_enforce", False))     if os.path.exists(APP_KEYS_FILE) else False
 import permission_guard as _pg  # noqa: E402
 _pg.ENFORCE = bool(_json.load(open(APP_KEYS_FILE, encoding="utf-8-sig")).get("permission_enforce", False))     if os.path.exists(APP_KEYS_FILE) else False
+_pg.READ_ENFORCE = bool(_json.load(open(APP_KEYS_FILE, encoding="utf-8-sig")).get("permission_enforce_reads", False))     if os.path.exists(APP_KEYS_FILE) else False
+import activity_log as _al  # noqa: E402
+import asyncio as _asyncio  # noqa: E402
+import re as _re  # noqa: E402
+from datetime import date as _date  # noqa: E402
+_WRITE_METHODS = {"POST", "PUT", "PATCH", "DELETE"}
+# sign-in/out are logged by their own routes; the rest are not user actions
+_NOT_ACTIONS = _re.compile(r"^/(api/)?(login|logout)$|^/personnel/login$|^/ping|^/health")
+_read_audit_seen: set = set()   # (user, key, day): one «audit_refused» row per day for reads
 TOKEN_EXEMPT_PATHS = APP_KEY_EXEMPT_PATHS | {"/api/login", "/personnel/login", "/api/logout", "/health/db"}
 _token_audit_seen: set = set()
 
@@ -177,12 +186,52 @@ async def user_token_guard(request: Request, call_next):
                 logger.warning(f"[token audit] {client} called {path} without a valid login token "
                                f"(allowed; would be refused when token_enforce=true)")
         request.state.user = user
+        request.state.perm_audit = []
         need = _pg.required_for_route(request.method, path)
-        if need and user:
-            refused = await run_in_threadpool(_check_perm, user, need, f"{request.method} {path}")
+        read_need = None if need else _pg.required_for_read(request.method, path)
+        if (need or read_need) and user:
+            refused = await run_in_threadpool(
+                _check_perm, user, need or read_need, f"{request.method} {path}",
+                request.state.perm_audit, None if need else _pg.READ_ENFORCE)
             if refused:
+                _log_later("refused", request, user, detail=need or read_need, status=403)
                 return JSONResponse(status_code=403, content={"detail": refused})
-    return await call_next(request)
+    response = await call_next(request)
+    _log_activity(request, response.status_code)
+    return response
+
+
+def _log_later(event, request, user, detail=None, status=None):
+    """Write one activity row on a worker thread without holding the response back."""
+    kw = {"personnel_id": user["id"] if user else None,
+          "username": user.get("username") if user else None, "detail": detail, "status": status}
+    try:
+        _asyncio.get_running_loop().run_in_executor(None, lambda: _al.record_new_conn(get_db, event, request, **kw))
+    except Exception as exc:
+        logger.warning(f"Activity not queued: {exc}")
+
+
+def _log_activity(request, status_code: int) -> None:
+    path = request.url.path
+    user = getattr(request.state, "user", None)
+    audit = getattr(request.state, "perm_audit", None) or []
+    detail = getattr(request.state, "activity_detail", None)
+    if request.method in _WRITE_METHODS:
+        if _NOT_ACTIONS.search(path) or _token_exempt(path):
+            return
+        if status_code == 403:
+            event = "refused"
+        elif audit:
+            event = "audit_refused"
+            detail = "; ".join(filter(None, [detail, "would be refused: " + ", ".join(audit)]))
+        else:
+            event = "action"
+        _log_later(event, request, user, detail=detail, status=status_code)
+    elif audit and user:
+        mark = (user["id"], audit[0], _date.today())
+        if mark not in _read_audit_seen:
+            _read_audit_seen.add(mark)
+            _log_later("audit_refused", request, user, detail="would be refused: " + audit[0], status=status_code)
 
 
 # Counts the bytes of a server-update upload as they arrive (outermost, so nothing before it
@@ -191,11 +240,11 @@ from upload_watch import UploadWatch  # noqa: E402
 app.add_middleware(UploadWatch)
 
 
-def _check_perm(user, key, what):
+def _check_perm(user, key, what, would_refuse=None, enforce=None):
     gen = get_db()
     conn = next(gen)
     try:
-        return _pg.check(conn, user, key, what)
+        return _pg.check(conn, user, key, what, would_refuse, enforce)
     finally:
         gen.close()
 

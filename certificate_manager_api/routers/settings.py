@@ -1,12 +1,15 @@
 """Settings & appearance routes: /settings/* and /api/user/appearance*."""
 from typing import Optional
 
-from fastapi import APIRouter, HTTPException, Depends
+import re
+
+from fastapi import APIRouter, HTTPException, Depends, Request
 from pydantic import BaseModel
 
 from deps import get_db, execute_sp_fetchone
 
 router = APIRouter()
+_DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 
 
 # ===========================================================================
@@ -146,3 +149,28 @@ def clear_audit_logs(conn=Depends(get_db)):
         raise HTTPException(status_code=500, detail=str(exc))
     finally:
         cur.close()
+
+
+# ---------------------------------------------------------------------------
+# User activity log (activity_log.py, migration 0016) — read only, admin only (by login token).
+# There is deliberately no route that edits or deletes these rows.
+# ---------------------------------------------------------------------------
+@router.get("/api/admin/activity")
+def list_user_activity(request: Request, personnel_id: Optional[int] = None, event: Optional[str] = None,
+                       date_from: Optional[str] = None, date_to: Optional[str] = None,
+                       q: Optional[str] = None, limit: int = 50, offset: int = 0, conn=Depends(get_db)):
+    import activity_log
+    user = getattr(request.state, "user", None)
+    if not user or user.get("role") != "admin":
+        raise HTTPException(status_code=403, detail="Admin account required")
+    if event and event not in activity_log.EVENTS:
+        raise HTTPException(status_code=422, detail="Unknown event")
+    for d in (date_from, date_to):
+        if d and not _DATE_RE.match(d):
+            raise HTTPException(status_code=422, detail="Dates must be YYYY-MM-DD")
+    try:
+        return activity_log.search(conn, personnel_id=personnel_id, event=event, date_from=date_from,
+                                   date_to=date_to, text=(q or "").strip()[:100] or None,
+                                   limit=limit, offset=offset)
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"Activity log not available (migration 0016 run?): {exc}")

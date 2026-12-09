@@ -6,6 +6,7 @@
 # Use api_client.get/post/put/patch/delete exactly like requests.get/... .
 # =============================================================================
 
+import socket
 import threading
 
 import requests
@@ -15,6 +16,12 @@ from urllib3.util.retry import Retry
 import api_config
 
 APP_NAME = "certificate_manager"
+try:
+    from app_version import APP_VERSION
+except Exception:
+    APP_VERSION = ""
+# PC name and version go into the server's activity log (activity_log.py) with every call
+CLIENT_HOST = (socket.gethostname() or "")[:100]
 
 # One Session per thread: requests.Session is not guaranteed thread-safe, and
 # NiceGUI runs network calls on several worker threads.
@@ -45,6 +52,8 @@ def _prepare(kwargs: dict) -> dict:
     settings = api_config.get_client_settings()
     headers = dict(kwargs.pop("headers", None) or {})
     headers.setdefault("X-App-Name", APP_NAME)
+    headers.setdefault("X-Client-Host", CLIENT_HOST.encode("ascii", "ignore").decode() or "?")
+    headers.setdefault("X-App-Version", APP_VERSION)
     if settings["app_key"]:
         headers.setdefault("X-App-Key", settings["app_key"])
     kwargs["headers"] = headers

@@ -10,6 +10,7 @@ from deps import (logger, get_db, decode_db_value, execute_sp_fetchall, execute_
 from password_hashing import hash_password, verify_password, needs_upgrade, prepare_for_storage
 
 import user_sessions
+import activity_log
 
 router = APIRouter()
 
@@ -196,9 +197,15 @@ def authenticate_personnel(payload: LoginPayload, request: Request, conn=Depends
         row = _authenticate_user(conn, payload.username, payload.password_hash)
         if not row:
             if _is_disabled_with_right_password(conn, payload.username, payload.password_hash):
+                activity_log.record_request(conn, "login_failed", request, username=payload.username,
+                                            detail="account disabled", status=403)
                 raise HTTPException(status_code=403, detail="Account disabled")
+            activity_log.record_request(conn, "login_failed", request, username=payload.username,
+                                        detail="wrong user name or password", status=401)
             raise HTTPException(status_code=401, detail="Invalid username or password")
         row["token"] = user_sessions.issue(conn, row["id"], request.client.host if request.client else None)
+        activity_log.record_request(conn, "login", request, personnel_id=row["id"], username=payload.username,
+                                    status=200)
         return row
     except HTTPException:
         raise
@@ -211,8 +218,12 @@ def api_login(req: LoginRequest, request: Request, conn=Depends(get_db)):
     try:
         row = _authenticate_user(conn, req.username, req.password)
         if not row:
+            activity_log.record_request(conn, "login_failed", request, username=req.username,
+                                        detail="wrong user name or password", status=401)
             raise HTTPException(status_code=401, detail="Invalid username or password")
         token = user_sessions.issue(conn, row["id"], request.client.host if request.client else None)
+        activity_log.record_request(conn, "login", request, personnel_id=row["id"], username=req.username,
+                                    status=200)
         return {"success": True, "user": row, "token": token}
     except HTTPException:
         raise
@@ -264,7 +275,11 @@ def change_personnel_password(person_id: int, payload: PasswordChangePayload, re
 
 @router.post("/api/logout")
 def logout(request: Request, conn=Depends(get_db)):
-    user_sessions.revoke(conn, user_sessions.bearer(request))
+    token = user_sessions.bearer(request)
+    who = user_sessions.lookup(conn, token) if token else None
+    activity_log.record_request(conn, "logout", request, personnel_id=who["id"] if who else None,
+                                username=who.get("username") if who else None, status=200)
+    user_sessions.revoke(conn, token)
     return {"success": True, "message": "Logged out successfully"}
 
 

@@ -529,3 +529,8 @@ Moved from cerebrum.md on 2026-11-20. Never read whole: grep for the file/featur
   Empty name after "We certify that" = the student has no full_name_en in the DB (data, not code).
 - 2026-12-08: English template detection used `"en" in name` -> «postgrad - evening - Ar» counted as English
   (Western digits, English grade words). Always use utils.docx_ltr.is_english_template.
+- 2026-12-09 (DEV): user activity log = table user_activity (migration 0016, SERVER must run it). Rows only
+  added (activity_log.py); before 0016 logging silently does nothing. Expired sessions are copied in when the
+  next login sweeps them. Reads now map to «:view» keys but are logged only; their own switch is
+  app_keys.json "permission_enforce_reads" (keep false until shared look-ups are proven not refused).
+  permission_guard caches rights 60 s: a changed role applies within a minute.

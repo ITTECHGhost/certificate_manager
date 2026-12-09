@@ -469,6 +469,10 @@
  ],
  [
   "GET",
+  "/api/admin/activity"
+ ],
+ [
+  "GET",
   "/api/certificates/{student_id}"
  ],
  [

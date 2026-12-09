@@ -167,10 +167,11 @@ class SettingsScreen(
                     self.tab_roles = ui.tab(name="roles", label="الأدوار والصلاحيات", icon="admin_panel_settings") if can_roles else None
                     self.tab_templates = ui.tab(name="templates", label="قوالب الوثائق", icon="description") if can_templates else None
                     self.tab_logs = ui.tab(name="logs", label="السيرفر والصيانة والسجلات", icon="dns") if can_logs else None
+                    self.tab_activity = ui.tab(name="activity", label="سجل النشاط", icon="history") if is_admin else None
 
                 initial_tab = getattr(self, f"tab_{default_tab_name}", None) or next(
                     (t for t in (self.tab_institution, self.tab_app, self.tab_printers, self.tab_update,
-                                 self.tab_personnel, self.tab_roles, self.tab_templates, self.tab_logs) if t), None)
+                                 self.tab_personnel, self.tab_roles, self.tab_templates, self.tab_logs, self.tab_activity) if t), None)
 
                 # Each panel is built the first time its tab opens, so the page shows at once
                 builders = {
@@ -185,6 +186,7 @@ class SettingsScreen(
                     "logs": (self.tab_logs, ((self._section_server_config,)
                                              + ((self._section_server_update,) if is_admin else ())
                                              + (self._section_database_maintenance, self._section_system_logs))),
+                    "activity": (self.tab_activity, (self._section_user_activity,)),
                 }
                 panels: dict[str, ui.tab_panel] = {}
                 built: set[str] = set()

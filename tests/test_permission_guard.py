@@ -4,6 +4,12 @@ import sys
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "certificate_manager_api"))
 import permission_guard as pg  # noqa: E402
+import pytest  # noqa: E402
+
+
+@pytest.fixture(autouse=True)
+def _no_rights_cache(monkeypatch):
+    monkeypatch.setattr(pg, "RIGHTS_TTL", 0)   # each test's fake grants must be read again
 
 
 def test_route_mapping():

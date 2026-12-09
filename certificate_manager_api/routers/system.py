@@ -97,9 +97,13 @@ def sp_read(payload: SPCallPayload, conn=Depends(get_db)):
 def _sp_rights(request, conn, procs) -> None:
     """Action rights of the signed-in user for write procedures (permission_guard; audit or 403)."""
     import permission_guard as pg
-    user = getattr(getattr(request, "state", None), "user", None)
+    state = getattr(request, "state", None)
+    user = getattr(state, "user", None)
+    if state is not None:   # the activity log (main.py) shows which procedures a write ran
+        state.activity_detail = "sp " + ", ".join(dict.fromkeys(procs))
+    audit = getattr(state, "perm_audit", None)
     for proc in dict.fromkeys(procs):
-        refused = pg.check(conn, user, pg.required_for_sp(proc), f"sp {proc}")
+        refused = pg.check(conn, user, pg.required_for_sp(proc), f"sp {proc}", audit)
         if refused:
             raise HTTPException(status_code=403, detail=refused)
 

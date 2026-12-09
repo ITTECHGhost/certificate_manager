@@ -1,23 +1,20 @@
-# Next session (written 2026-12-09, DEV laptop)
-
+Next session (written 2026-12-09, DEV laptop)
 Read CLAUDE.md, docs/TODO.md, then this. Do not re-scan the codebase.
 
-State: release 2.6.7 built (dist\release\2.6.7) and pushed (main 0452382). Server laptop is still on 2.6.3:
-its update task (CertificateManagerServerUpdater) was not running, so the 2.6.6 upload waits uninstalled.
+State: 2.6.7 released. After it (not built yet): user activity log.
+- Migration 0016 user_activity (+ sql/fixes/rollback_0016). NOT run anywhere yet: dev DB first
+  (mysqldump to F:\CR_PY\db_backups_dev), then the server.
+- Server: certificate_manager_api/activity_log.py; logs login / login_failed / logout / session_expired,
+  every write (user, PC name, version, route, sp names, HTTP result), refused and audit_refused.
+- Reads of page data now checked against «:view» keys (permission_guard.required_for_read), log only;
+  separate switch "permission_enforce_reads" in app_keys.json.
+- Client sends X-Client-Host + X-App-Version (api_client). Settings > «سجل النشاط» (admin only):
+  search, event, dates, pages, Excel export. Not tried on screen yet.
+- Tests: py -3 -m pytest -q → 771 passed.
 
-1. SERVER LAPTOP, FIRST: copy CertificateManagerUpdate-2.6.7 there, double-click Update.bat (no y/n now).
-   Then Settings > Server update must show 2.6.7 and no «مهمة التحديث لا تعمل» warning.
-2. From 2.6.7 the server repairs/starts its own update task (certificate_manager_api/updater_task.py:
-   at start, after an upload «now», and from /status when stale; button «إصلاح وتشغيل المهمة»).
-   Uploads report what the server received (upload_watch.py) and where they stopped.
-3. Check on screen (not done): upload boxes keep the chosen file (thumbnail / zip icon, nicegui_ui/upload_utils.py
-   + theme.css), the repair button, the «busy receiving» line during an upload.
-4. English certificates: digits/brackets fixed (utils/docx_ltr.py, office_automation ArabicNumeral=2);
-   print one on the server laptop after it gets 2.6.7 to confirm.
-5. Templates: the user's current templets/ were committed with their OK on 2026-12-08 (5f0e548).
-   Builds take templets/ from git; .deleted, new_temp and *_files are never shipped.
-6. Later: permission_enforce on after the [perm audit] lines; evening postgrad certs issued before the fix (reprint?);
-   rankings table photos (waiting on user); student affairs (registration_web) merge — plan first.
-
-Build: stash only tracked user edits (docs/TODO.md, data/roles_config.json, data/user_roles.json), build, pop.
-Tests: `py -3 -m pytest -q` (all pass at 2.6.7).
+Next:
+1. Run 0016 on dev, open the client, sign in/out, save something, check the tab and the Excel.
+2. Build 2.6.8 (ask first), update SERVER (Update.bat), run 0016 there.
+3. After a few days: filter «ستُرفض عند تفعيل الصلاحيات», fix roles, then permission_enforce=true.
+SERVER still on 2.6.3 until it gets 2.6.7/2.6.8 (see releases.md).
+Build: stash only tracked user edits (data/roles_config.json, data/user_roles.json), build, pop.
