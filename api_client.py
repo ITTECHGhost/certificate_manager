@@ -76,8 +76,19 @@ def set_login(username, password, token=None) -> None:
 
 
 def clear_login() -> None:
+    """Sign out: tell the server (it logs «logout» and cancels the token), then forget.
+    One short try only; offline or a server error still signs out at once on this PC."""
     with _auth_lock:
+        token = _auth["token"]
         _auth.update(token=None, username=None, password=None, next_try=0.0)
+    if not token:
+        return
+    try:
+        _session(False).request("POST", api_config.get_api_url().rstrip("/") + "/api/logout",
+                                timeout=(2.0, 3.0),
+                                **_prepare({"headers": {"Authorization": f"Bearer {token}"}}))
+    except Exception:
+        pass
 
 
 def _quiet_login(base: str) -> None:

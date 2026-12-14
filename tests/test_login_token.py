@@ -112,3 +112,31 @@ def test_offline_login_gets_a_token_when_the_link_is_back(fake_server):
     api_client.set_login("ali", "pw")          # offline login: no token yet
     assert api_client.post("https://srv:2030/sp/write").status_code == 200
     assert fake_server[0][0] == "login" and fake_server[-1] == ("write", "Bearer T2")
+
+
+# Sign-out must reach the server: it writes the «logout» activity row and cancels the token
+# (seen 2026-12-14, DEV: no logout row, token stayed valid until it expired 12 h later).
+def test_sign_out_tells_the_server_then_forgets(fake_server, monkeypatch):
+    monkeypatch.setattr(api_client.api_config, "get_api_url", lambda: "https://srv:2030")
+    api_client.set_login("ali", "pw", "T1")
+    api_client.clear_login()
+    assert fake_server == [("logout", "Bearer T1")]
+    assert api_client._auth["token"] is None and api_client._auth["password"] is None
+
+
+def test_sign_out_offline_still_forgets(monkeypatch):
+    class _Down:
+        def request(self, *a, **k):
+            raise ConnectionError("server off")
+    monkeypatch.setattr(api_client, "_session", lambda retry=True: _Down())
+    monkeypatch.setattr(api_client, "_prepare", lambda k: k)
+    monkeypatch.setattr(api_client.api_config, "get_api_url", lambda: "https://srv:2030")
+    api_client.set_login("ali", "pw", "T1")
+    api_client.clear_login()                      # must not raise
+    assert api_client._auth["token"] is None and api_client._auth["username"] is None
+
+
+def test_sign_out_without_token_sends_nothing(fake_server):
+    api_client.set_login("ali", "pw")              # offline login, never got a token
+    api_client.clear_login()
+    assert fake_server == []

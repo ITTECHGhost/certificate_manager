@@ -534,3 +534,9 @@ Moved from cerebrum.md on 2026-11-20. Never read whole: grep for the file/featur
   next login sweeps them. Reads now map to «:view» keys but are logged only; their own switch is
   app_keys.json "permission_enforce_reads" (keep false until shared look-ups are proven not refused).
   permission_guard caches rights 60 s: a changed role applies within a minute.
+- 2026-12-14 (DEV): sign-out never reached the server: api_client.clear_login() only forgot the token, so no
+  «logout» row and the token stayed valid 12 h (later logged as «انتهاء الجلسة»). Fixed: clear_login() now
+  POSTs /api/logout (2-3 s timeout, errors ignored, offline sign-out unchanged). On DEV: 0016 run; login_failed,
+  login, session_expired, action (PUT /settings), Excel export and logout all checked against the DB.
+  mysqldump/mysql from AppServ 5.7 fail on my.ini "no-beep": pass --no-defaults first.
+  «انتهاء الجلسة» rows show the IP of the login that swept them, not the old session's PC (not fixed).
