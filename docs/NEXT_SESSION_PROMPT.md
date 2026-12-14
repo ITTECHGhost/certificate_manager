@@ -1,7 +1,8 @@
 Next session (written 2026-12-14, DEV laptop)
 Read CLAUDE.md, docs/TODO.md, then this. Do not re-scan the codebase.
 
-State: 2.6.7 released. Since then (not built yet): user activity log + sign-out fix.
+State: 2.6.8 BUILT 2026-12-14 (dist\release\2.6.8), not yet on the SERVER. It has the user activity log,
+  the sign-out fix and the server-update Python lookup.
 - Migration 0016 user_activity: run on DEV DB 2026-12-14 (backup in F:\CR_PY\db_backups_dev).
   NOT run on the SERVER yet.
 - Checked on DEV against the DB: login_failed, login, session_expired, action (PUT /settings),
@@ -12,7 +13,10 @@ State: 2.6.7 released. Since then (not built yet): user activity log + sign-out 
 - AppServ mysqldump/mysql need --no-defaults (my.ini "no-beep").
 
 Next:
-1. Build 2.6.8 (ask first), update SERVER (Update.bat), mysqldump + run 0016 there.
+1. SERVER: copy the FULL CertificateManagerUpdate-2.6.8 folder by USB, Update.bat as Administrator,
+   check «Client update ... published», mysqldump + run 0016, then a laptop offers 2.6.8.
+   In-app server upload is tested only with the next small update (2.6.9).
+   ID cards: see session «Student ID cards» — photos edited in «تعديل» are lost on restart (not fixed).
 2. After a few days: filter «ستُرفض عند تفعيل الصلاحيات», fix roles, then permission_enforce=true.
 SERVER still on 2.6.3 until it gets 2.6.7/2.6.8 (see releases.md).
 Build: stash only tracked user edits (data/roles_config.json, data/user_roles.json), build, pop.
