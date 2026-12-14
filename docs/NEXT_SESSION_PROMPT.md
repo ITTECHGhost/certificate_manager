@@ -13,6 +13,9 @@ State: 2.6.8 BUILT 2026-12-14 (dist\release\2.6.8), not yet on the SERVER. It ha
 - AppServ mysqldump/mysql need --no-defaults (my.ini "no-beep").
 
 Next:
+0. (2026-12-14, cloud, NOT eye-checked) Archive dialog «أرشيف الوثيقة» has «مسح ورفع»: scanner select +
+   الزجاج/المغذّي, scans 300 dpi A4 PDF (services/scanner.py) and uploads it like a chosen file
+   (same number check, one transaction). Test on DEV with the Canon MF270 (glass + feeder).
 1. SERVER: copy the FULL CertificateManagerUpdate-2.6.8 folder by USB, Update.bat as Administrator,
    check «Client update ... published», mysqldump + run 0016, then a laptop offers 2.6.8.
    In-app server upload is tested only with the next small update (2.6.9).

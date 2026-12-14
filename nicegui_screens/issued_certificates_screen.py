@@ -651,9 +651,12 @@ class IssuedCertificatesScreen:
                 if number_input is not None and not number:
                     UI.notify("اكتب رقم الوثيقة المكتوب باليد أولًا", type="negative")
                     return
+                name, data = await read_upload(e)
+                await send_signed(name, data, number)
+
+            async def send_signed(name, data, number):
                 issue_day = (date_input.value or "").strip() if date_input is not None else ""
                 UI.notify("جارٍ رفع الملف…", type="info")
-                name, data = await read_upload(e)
                 try:
                     out = await run.io_bound(idf.upload, cert_id, name, data, me, "signed",
                                              replace_target["id"], certificate_number=number or None,
@@ -694,6 +697,54 @@ class IssuedCertificatesScreen:
             clear_when_done(ui.upload(label="رفع النسخة الموقعة المختومة (PDF أو صورة)", auto_upload=True,
                                       on_upload=on_upload).props('accept=".pdf,.jpg,.jpeg,.png" flat bordered'
                                                                  ).classes("w-full"))
+
+            # Or scan the signed paper straight from the scanner (services/scanner.py), as one PDF
+            from pathlib import Path
+            from services import scanner
+            with ui.row().classes("w-full items-end gap-2"):
+                scan_dev = UI.select("الماسح", options={}, value=None).classes("flex-1", remove="w-full")
+                scan_src = ui.toggle(scanner.SOURCES, value="flatbed").props(
+                    "no-caps unelevated dense toggle-color=primary")
+
+                async def find_scanners() -> bool:
+                    try:
+                        found = await run.io_bound(scanner.list_scanners)
+                    except Exception as err:
+                        UI.notify(f"تعذر البحث عن الماسحات: {err}", type="negative")
+                        return False
+                    scan_dev.options = found
+                    scan_dev.value = next(iter(found), None)
+                    scan_dev.update()
+                    if not found:
+                        UI.notify("لم يُعثر على ماسح: تأكد أنه مشغّل ومتصل ومُعرَّف في ويندوز.", type="warning")
+                    return bool(found)
+
+                async def scan_and_upload():
+                    from nicegui_ui.state import require_right
+                    if not require_right("issued_certs:archive"):
+                        return
+                    number = (number_input.value or "").strip() if number_input is not None else ""
+                    if number_input is not None and not number:
+                        UI.notify("اكتب رقم الوثيقة المكتوب باليد أولًا", type="negative")
+                        return
+                    if not scan_dev.value and not await find_scanners():
+                        return
+                    UI.notify("جارٍ المسح… لا تُغلق النافذة.", type="info")
+                    scan_btn.disable()
+                    try:
+                        _folder, files = await run.io_bound(
+                            lambda: scanner.scan_pages(scan_dev.value, scan_src.value, 300, True,
+                                                       file_type="pdf", page_size="A4"))
+                        data = Path(files[0]).read_bytes()
+                    except Exception as err:
+                        UI.notify(f"تعذر المسح: {err}", type="negative")
+                        return
+                    finally:
+                        scan_btn.enable()
+                    await send_signed(Path(files[0]).name, data, number)
+
+                UI.ghost_button("البحث", icon="search", on_click=find_scanners)
+                scan_btn = UI.primary_button("مسح ورفع", icon="document_scanner", on_click=scan_and_upload)
             ui.timer(0.05, refresh, once=True)
         dialog.open()
 
