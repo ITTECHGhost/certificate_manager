@@ -84,3 +84,9 @@ def test_arabic_generate_error_reasons():
     assert "الوجه الأمامي" in scr.generate_error(rows, **{**ok, "front": None})
     assert "يوم/شهر/سنة" in scr.generate_error(rows, **{**ok, "expiry": "2027-09-30"})
     assert "المرحلة الأولى" in scr.generate_error(rows, **{**ok, "issue1": "1/2"})
+
+
+def test_photo_picker_shows_few_photos_until_search():
+    # 400 phone photos from a 258 MB zip made the page reload (2026-12-14): show few until the user searches
+    names = [f"p{i} - طالب.jpg" for i in range(300)]
+    assert len(scr.filter_photo_names(names, "")) <= 40

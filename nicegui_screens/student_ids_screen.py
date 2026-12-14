@@ -101,7 +101,7 @@ def _thumbs_for(rows: list) -> list:
     return [_thumb_src(r) for r in rows]
 
 
-PHOTO_GRID_LIMIT = 400
+PHOTO_GRID_LIMIT = 40   # more thumbnails at once made the page reload with a big zip
 IMAGE_EXT = (".png", ".jpg", ".jpeg")
 FIX_FIELDS = (("name", "الاسم بالعربي"), ("name_en", "الاسم بالإنجليزي"),
               ("dob", "تاريخ الميلاد (يوم/شهر/سنة)"), ("dept", "القسم"), ("type", "نوع الدراسة"),
