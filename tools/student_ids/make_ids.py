@@ -308,6 +308,15 @@ def match_photos(rows, zf, taken=()):
     return best
 
 
+def _col_index(header):
+    """corrections.xlsx column text (header words) -> row tuple index, None when unknown"""
+    h = str(header).strip().lower()
+    n = next((n for n, keys in enumerate(COLS) if any(k in h or h in k for k in keys)), None)
+    if n is None and "الاسم" in h:  # plain "الاسم" = Arabic name
+        n = 2 if ("انجليزي" in h or "إنجليزي" in h or "english" in h) else 1
+    return n
+
+
 def read_corrections(path):
     """corrections.xlsx: email | column (header words, e.g. نوع الدراسة) | new value"""
     if not os.path.exists(path):
@@ -326,10 +335,7 @@ def read_corrections(path):
     for r in ws.iter_rows(min_row=2, values_only=True):
         if not r or not r[0] or not r[1] or str(r[0]).startswith("example@"):
             continue
-        h = str(r[1]).strip().lower()
-        n = next((n for n, keys in enumerate(COLS) if any(k in h or h in k for k in keys)), None)
-        if n is None and "الاسم" in h:  # plain "الاسم" = Arabic name
-            n = 2 if ("انجليزي" in h or "إنجليزي" in h or "english" in h) else 1
+        n = _col_index(r[1])
         if n is None or n in (0, 8):
             print("  ! corrections.xlsx: unknown column:", r[1])
             continue
@@ -586,6 +592,79 @@ def load(xlsx_path, zip_path, data_dir, check_photos=True, stats=None):
     if stats is not None:
         stats.update(dups=dups, total=len(rows))
     return result
+
+
+# «تعديل» dialog fields -> column text written to corrections.xlsx (read back by _col_index)
+FIX_COLS = {"name": "الاسم بالعربي", "name_en": "الاسم بالإنجليزي", "dob": "تاريخ الميلاد",
+            "dept": "القسم", "type": "نوع الدراسة", "address": "عنوان السكن", "stage": "المرحلة",
+            "phone": "رقم الهاتف"}
+
+
+def _set_corrections(path, email, changes):
+    """write {column index: value} for one student into corrections.xlsx (same email+column = update)"""
+    read_corrections(path)  # creates the file with its header when missing
+    wb = openpyxl.load_workbook(path)
+    ws = wb.active
+    for n, (label, val) in changes.items():
+        for r in ws.iter_rows(min_row=2):
+            if str(r[0].value or "").strip().lower() == email and r[1].value and _col_index(r[1].value) == n:
+                r[2].value = val
+                break
+        else:
+            ws.append([email, label, val])
+    wb.save(path)
+
+
+def _set_match(out_dir, skey, photo):
+    mcsv = os.path.join(out_dir, "matches.csv")
+    saved = read_csv(mcsv)
+    for m in saved:
+        if m.get("key") == skey:
+            m["photo"] = photo or ""
+            break
+    else:
+        saved.append({"key": skey, "name": "", "photo": photo or ""})
+    write_csv(mcsv, ["key", "name", "photo"], [[m["key"], m.get("name", ""), m["photo"]] for m in saved])
+
+
+def save_fix(data_dir, row, before):
+    """Keep what staff fixed in the «تعديل» dialog after the program closes: changed fields ->
+    corrections.xlsx, uploaded photo -> manual_photos/<key>.<ext>, zip photo -> matches.csv (an older
+    manual photo of this student is moved to manual_photos/old, not deleted). Updates row in place."""
+    key = str(row["key"]).strip().lower()
+    changes = {FIELDS.index(k): (label, row.get(k) or "") for k, label in FIX_COLS.items()
+               if str(row.get(k) or "").strip() != str(before.get(k) or "").strip()}
+    if changes:
+        _set_corrections(os.path.join(data_dir, "corrections.xlsx"), key, changes)
+    manual = os.path.join(data_dir, "manual_photos")
+    os.makedirs(manual, exist_ok=True)
+    old_mp = _manual_file(manual, key, str(row.get("email") or "").strip().lower())
+    if row.get("photo_bytes"):
+        try:
+            ext = "." + (Image.open(io.BytesIO(row["photo_bytes"])).format or "jpeg").lower()
+        except Exception:
+            ext = ".jpg"
+        ext = ".jpg" if ext == ".jpeg" else ext
+        safe = re.sub(r'[<>:"/\\|?*]', "_", key)
+        path = os.path.join(manual, safe + ext)
+        if old_mp and os.path.normcase(old_mp) != os.path.normcase(path):
+            _put_aside(old_mp)
+        with open(path, "wb") as fh:
+            fh.write(row["photo_bytes"])
+        row.update(manual_photo=path, photo_bytes=None, photo=None)
+    elif row.get("photo") and not row.get("manual_photo"):
+        if old_mp:
+            _put_aside(old_mp)
+        if row.get("skey"):
+            _set_match(os.path.join(data_dir, "output"), row["skey"], row["photo"])
+
+
+def _put_aside(path):
+    old = os.path.join(os.path.dirname(path), "old")
+    os.makedirs(old, exist_ok=True)
+    stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+    stem, ext = os.path.splitext(os.path.basename(path))
+    os.replace(path, os.path.join(old, f"{stem}_{stamp}{ext}"))
 
 
 def recheck(row):

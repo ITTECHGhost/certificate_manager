@@ -40,6 +40,7 @@ STATE: dict = {
     "busy": False,         # True while a read/generate job runs
     "page": 0,             # current page of the mapping table (0-based)
     "problems_only": False,  # table filter «المشاكل فقط»
+    "only_new": True,      # «الجديدة والمعدّلة فقط»: skip students whose card already has the same data/photo
 }
 
 SETTINGS_FILE = "settings.json"
@@ -180,6 +181,7 @@ async def _pick_photo(row: dict, preview) -> None:
 
 async def _open_fix(row: dict) -> None:
     """Dialog: edit the student's details and the photo; saving re-checks the row."""
+    before = {key: row.get(key) for key, _label in FIX_FIELDS}   # to save only what changed
     with ui.dialog().props("persistent") as dlg, ui.card().classes("w-[760px] max-w-[95vw]"):
         ui.label(f"تعديل بيانات: {row.get('name') or ''}").classes("text-lg font-bold app-text-primary")
         ui.label(f"البريد: {row.get('email') or '—'}  (لا يُغيَّر)").classes("app-caption")
@@ -198,14 +200,22 @@ async def _open_fix(row: dict) -> None:
                                  value=bool(row.get("photo_ok")))
         with ui.row().classes("w-full justify-end gap-2"):
             ui.button("إلغاء", on_click=dlg.close).props("flat")
-            ui.button("حفظ", icon="save", on_click=lambda: _save_fix(row, inputs, dlg, accept.value))
+            ui.button("حفظ", icon="save", on_click=lambda: _save_fix(row, inputs, dlg, accept.value, before))
     dlg.open()
 
 
-async def _save_fix(row: dict, inputs: dict, dlg, photo_ok: bool = False) -> None:
+async def _save_fix(row: dict, inputs: dict, dlg, photo_ok: bool = False, before: dict | None = None) -> None:
     row["photo_ok"] = bool(photo_ok)
     for key, _label in FIX_FIELDS:
         row[key] = (inputs[key].value or "").strip()
+    try:   # kept on disk (corrections.xlsx, manual_photos, matches.csv) so a restart does not lose it
+        await run.io_bound(_make_ids().save_fix, STATE["data_dir"], row, before or {})
+    except PermissionError:
+        ui.notify("تعذّر الحفظ: ملف التصحيحات مفتوح في Excel، أغلقه ثم احفظ مرة أخرى", type="negative")
+        return
+    except Exception as ex:
+        ui.notify(f"تعذّر حفظ التعديل: {ex}", type="negative")
+        return
     try:
         row["problems"] = await run.io_bound(_make_ids().recheck, row)
     except Exception as ex:
@@ -401,7 +411,8 @@ async def _generate() -> None:
         mk = _make_ids()
         out_dir = os.path.join(STATE["data_dir"], "output")
         res = await run.io_bound(mk.render, STATE["rows"], STATE["issue"], STATE["issue1"], STATE["expiry"],
-                                 STATE["data_dir"], out_dir, STATE["front"], STATE["back"])
+                                 STATE["data_dir"], out_dir, STATE["front"], STATE["back"],
+                                 bool(STATE["only_new"]))
     except Exception as ex:
         ui.notify(f"تعذّر إنشاء البطاقات: {ex}", type="negative")
         return
@@ -413,7 +424,10 @@ async def _generate() -> None:
     if failed:
         summary += f"؛ {failed} طالبًا بمشاكل لم تُنشأ بطاقاتهم (انظر التقرير)"
     if not res.get("pdf"):
-        ui.notify("لا توجد بطاقات جديدة للإنشاء" if not failed else summary, type="warning")
+        msg = "لا توجد بطاقات جديدة للإنشاء" if not failed else summary
+        if res.get("already"):
+            msg += f"؛ {res['already']} بطاقة صُنعت سابقًا بالبيانات نفسها (أزل علامة «الجديدة والمعدّلة فقط» لطباعتها)"
+        ui.notify(msg, type="warning")
     else:
         deliver_file(Path(res["pdf"]).read_bytes(), "cards_print.pdf", title=summary, auto_open=False)
     if res.get("report") and os.path.isfile(res["report"]):
@@ -524,6 +538,8 @@ def build_student_ids_page() -> None:
         with ui.row().classes("w-full items-center gap-4"):
             UI.primary_button("قراءة الملفات", icon="upload_file", on_click=_read_files)
             _WIDGETS["generate"] = UI.primary_button("إنشاء البطاقات", icon="print", on_click=_generate)
+            ui.checkbox("البطاقات الجديدة والمعدّلة فقط", value=STATE["only_new"],
+                        on_change=lambda e: STATE.update(only_new=bool(e.value)))
             _WIDGETS["spinner"] = ui.spinner(size="md").classes("app-caption")
             _WIDGETS["spinner"].set_visibility(STATE["busy"])
             _WIDGETS["generate"].set_enabled(not STATE["busy"])

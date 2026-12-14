@@ -93,3 +93,63 @@ def test_render_makes_pdf_and_skips_bad_row(env):
     # only_new: nothing changed -> nothing made
     res3 = mk.render(rows[:2], "23/11/2026", "", "30/09/2027", str(data), out, front, back, only_new=True)
     assert res3["made"] == 0 and res3["already"] == 2
+
+
+# «تعديل» dialog: what staff fix must survive closing the program (save_fix writes it to disk)
+def test_save_fix_uploaded_photo_survives_reload(env):
+    data, xlsx, zp, _, _ = env
+    rows = mk.load(str(xlsx), str(zp), str(data))
+    bad = next(r for r in rows if r["email"] == "c@example.com")
+    before = {k: bad[k] for k in mk.FIX_COLS}
+    bad["name"] = "خالد يوسف"
+    bad["photo"], bad["photo_bytes"], bad["manual_photo"] = None, _photo(), None
+    mk.save_fix(str(data), bad, before)
+    assert bad["photo_bytes"] is None and os.path.exists(bad["manual_photo"])
+    again = {r["email"]: r for r in mk.load(str(xlsx), str(zp), str(data))}["c@example.com"]
+    assert again["name"] == "خالد يوسف"
+    assert again["manual_photo"] and again["photo_label"].startswith("manual:")
+    assert again["problems"] == []
+
+
+def test_save_fix_updates_correction_not_duplicates(env):
+    data, xlsx, zp, _, _ = env
+    for dept in ("الفيزياء", "الكيمياء"):
+        row = {r["email"]: r for r in mk.load(str(xlsx), str(zp), str(data))}["a@example.com"]
+        before = {k: row[k] for k in mk.FIX_COLS}
+        row["dept"] = dept
+        mk.save_fix(str(data), row, before)
+    got = mk.read_corrections(str(data / "corrections.xlsx"))
+    assert got == [("a@example.com", 4, "الكيمياء")]
+    row = {r["email"]: r for r in mk.load(str(xlsx), str(zp), str(data))}["a@example.com"]
+    assert row["dept"] == "الكيمياء"
+
+
+def test_fix_columns_map_to_their_form_columns():
+    order = ("name", "name_en", "dob", "dept", "type", "address", "stage", "phone")
+    for key in order:
+        h = mk.FIX_COLS[key]
+        assert mk.FIELDS.index(key) == mk._col_index(h), key
+
+
+def test_save_fix_zip_choice_replaces_manual_photo(env):
+    data, xlsx, zp, _, _ = env
+    row = {r["email"]: r for r in mk.load(str(xlsx), str(zp), str(data))}["b@example.com"]
+    before = {k: row[k] for k in mk.FIX_COLS}
+    row["photo"], row["photo_bytes"], row["manual_photo"] = None, _photo(), None
+    mk.save_fix(str(data), row, before)
+    # staff change their mind: back to a zip photo (the other student's one, to see the choice stick)
+    row = {r["email"]: r for r in mk.load(str(xlsx), str(zp), str(data))}["b@example.com"]
+    assert row["manual_photo"]
+    row["photo"], row["photo_bytes"], row["manual_photo"] = "p1 - احمد علي.jpg", None, None
+    mk.save_fix(str(data), row, before)
+    row = {r["email"]: r for r in mk.load(str(xlsx), str(zp), str(data))}["b@example.com"]
+    assert row["manual_photo"] is None and row["photo"] == "p1 - احمد علي.jpg"
+    # the replaced manual photo is kept aside, not deleted
+    assert os.listdir(data / "manual_photos" / "old")
+
+
+def test_photo_renamed_by_form_script_is_a_sure_match():
+    # rename_form_photos.gs names uploads "<email>_<yyyyMMdd-HHmmss>.<ext>"
+    r = [None, "احمد علي", "Ahmed Ali", None, None, None, None, None, "ahmed.ali99@gmail.com", ""]
+    assert mk.match_score(r, "photos/ahmed.ali99@gmail.com_20261120-100500.jpg") == 1.0
+    assert mk.match_score(r, "photos/sara.k@gmail.com_20261120-100500.jpg") < 0.6

@@ -16,7 +16,9 @@ Next:
 1. SERVER: copy the FULL CertificateManagerUpdate-2.6.8 folder by USB, Update.bat as Administrator,
    check «Client update ... published», mysqldump + run 0016, then a laptop offers 2.6.8.
    In-app server upload is tested only with the next small update (2.6.9).
-   ID cards: see session «Student ID cards» — photos edited in «تعديل» are lost on restart (not fixed).
+   ID cards (2026-12-14, DEV, not in 2.6.8): «تعديل» now saves fixes to disk (corrections.xlsx,
+   manual_photos, matches.csv); «الجديدة والمعدّلة فقط» checkbox (on). Tests only, not eye-checked.
+   User to paste tools/student_ids/rename_form_photos.gs into the Google Form (photos named by email).
 2. After a few days: filter «ستُرفض عند تفعيل الصلاحيات», fix roles, then permission_enforce=true.
 SERVER still on 2.6.3 until it gets 2.6.7/2.6.8 (see releases.md).
 Build: stash only tracked user edits (data/roles_config.json, data/user_roles.json), build, pop.
