@@ -136,6 +136,19 @@ def test_sign_out_offline_still_forgets(monkeypatch):
     assert api_client._auth["token"] is None and api_client._auth["username"] is None
 
 
+def test_upload_stream_is_not_resent_after_401(fake_server):
+    # SERVER laptop 2026-12-14: a 401 (wrong password) after a 137 MB update upload made the
+    # client sign in again and resend the SAME, already read stream: Content-Length 137 MB,
+    # no bytes; the server waited at «0.0 من 137.6 MB» and the client for 900 s.
+    class _Stream:
+        def read(self, size=-1):
+            return b""
+    api_client.set_login("ali", "pw", "OLD")
+    resp = api_client.post("https://srv:2030/api/admin/server-update/upload", data=_Stream())
+    assert resp.status_code == 401
+    assert [c[0] for c in fake_server] == ["upload"]
+
+
 def test_sign_out_without_token_sends_nothing(fake_server):
     api_client.set_login("ali", "pw")              # offline login, never got a token
     api_client.clear_login()

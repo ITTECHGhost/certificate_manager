@@ -544,3 +544,10 @@ Moved from cerebrum.md on 2026-11-20. Never read whole: grep for the file/featur
   restart the auto (wrong) photo came back and the next generate overwrote the good card. Fixed: make_ids.save_fix
   writes corrections.xlsx / manual_photos/<email>.<ext> / matches.csv (old manual photo moved to manual_photos/old).
   UI generate now has «البطاقات الجديدة والمعدّلة فقط» (on) instead of always redrawing everyone.
+- 2026-12-14 (SERVER laptop saw it, fixed on DEV): uploading CertificateManagerUpdate-2.6.8.zip from
+  Settings (server and client 2.6.6) hung: client «اكتمل الإرسال، الخادم يتحقق من الملف», server
+  «الخادم يستلم الملف: 0.0 من 137.6 MB». Cause: the route answers 401 for a wrong password AFTER the body;
+  api_client.request took any 401 as an expired token, signed in again and resent the same, already read
+  MultipartStream (Content-Length 137 MB, no bytes). Fixed: no resend when data has .read(); the 401
+  detail reaches the dialog. Workaround on old clients: close the program, use Update.bat. Not tried on
+  the SERVER laptop yet (ships in 2.6.9).

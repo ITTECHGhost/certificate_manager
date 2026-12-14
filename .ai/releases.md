@@ -36,7 +36,10 @@ ollback_0007_official_rankings.sql`. Applied on the DEV laptop's MySQL after a m
 - **Small server update** (DEV laptop, 2026-12-01, not yet in a release): `build_update.ps1` now also writes `dist\server_manifest_v<v>.json` (KEEP it) and, from the newest earlier one, `CertificateManagerUpdate-<v>_from_<old>.zip` (2.6.1→2.6.2 test: 19.6 MB instead of 138.5 MB; the full client patch is rebuilt on the server from the old one + `patch_v<v>_from_<old>.zip` and checked file by file). Upload it in Settings → Server update or unzip it and run Update.bat. update.ps1 needs `<TargetDir>\_update_base\` (copy of the last applied update, kept from now on) and server_version = base; otherwise it refuses and says to use the full zip. Servers updated with 2.6.2 or older have no `_update_base`: the first update after this change must be the FULL zip. Test: `installer\update\test_update_delta.ps1 -OldUpdate ... -NewUpdate ...` (%TEMP% only).
 - 2026-12-14 (DEV laptop): 2.6.8 built (release commit 5b3e38a) = sign-out fix + activity log + server-update
   Python lookup. dist\release\2.6.8: full CertificateManagerUpdate-2.6.8.zip (138 MB) and _from_2.6.7 (20 MB).
-  SERVER: use the FULL folder by USB, Update.bat as Administrator, then mysqldump + run migration 0016.
+  SERVER: use the FULL folder by USB, Update.bat as Administrator. It backs up the DB itself
+  (<TargetDir>\backups\before-update-2.6.8-*.sql) and runs the new migrations (0016) - no manual step.
+  Do NOT upload it from Settings with a 2.6.6 client: a 401 (e.g. mistyped password) makes the client
+  resend an empty stream and the upload hangs at «0.0 من 137.6 MB» (fixed after 2.6.8, see bug-ledger).
   Update.bat also publishes the client update; if its server step fails the client update is NOT published
   (likely why laptops were not offered the last update). pypi.org was unreachable during the build: wheels
   came from the local cache (same 16 as 2.6.7, idna 3.22).

@@ -128,7 +128,10 @@ def request(method: str, url: str, **kwargs) -> requests.Response:
     """Send with the login token; on 401 (token expired) sign in quietly once and resend."""
     _with_token(url, kwargs)
     resp = _request(method, url, **dict(kwargs))
-    if resp.status_code == 401 and _auth["token"] and "Authorization" in (kwargs.get("headers") or {}):
+    # A streamed body (server-update upload) is used up by the first send: never resend it,
+    # or the server waits for bytes that never come. The 401 reaches the caller as it is.
+    one_shot = hasattr(kwargs.get("data"), "read")
+    if resp.status_code == 401 and not one_shot and _auth["token"] and "Authorization" in (kwargs.get("headers") or {}):
         with _auth_lock:
             if kwargs["headers"]["Authorization"] == f"Bearer {_auth['token']}":
                 _auth.update(token=None, next_try=0.0)
