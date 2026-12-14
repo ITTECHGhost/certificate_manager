@@ -44,7 +44,7 @@ STATE: dict = {
 }
 
 SETTINGS_FILE = "settings.json"
-REMEMBER_KEYS = ("issue", "issue1", "expiry", "front", "back")
+REMEMBER_KEYS = ("issue", "issue1", "expiry", "front", "back", "xlsx", "zip")
 PAGE_SIZE = 25
 _ZIP_THUMBS: dict = {}  # (zip path, photo name) -> JPEG bytes, filled as pages are shown
 
@@ -251,7 +251,7 @@ def _settings_path() -> str:
 
 
 def _restore_settings() -> None:
-    """Load the remembered dates and image paths (files that still exist only)."""
+    """Load the remembered dates and file paths (files that still exist only)."""
     try:
         with open(_settings_path(), encoding="utf-8") as f:
             saved = json.load(f)
@@ -259,7 +259,7 @@ def _restore_settings() -> None:
         return
     for k in REMEMBER_KEYS:
         v = saved.get(k)
-        if k in ("front", "back"):
+        if k in ("front", "back", "xlsx", "zip"):
             if v and os.path.isfile(v):
                 STATE[k] = v
         elif isinstance(v, str):
@@ -267,7 +267,7 @@ def _restore_settings() -> None:
 
 
 def _remember() -> None:
-    """Write the dates and image paths next to the data so the next visit starts filled."""
+    """Write the dates and file paths next to the data so the next visit starts filled."""
     data = {k: STATE[k] for k in REMEMBER_KEYS}
     with open(_settings_path(), "w", encoding="utf-8") as f:
         json.dump(data, f, ensure_ascii=False, indent=2)
@@ -303,6 +303,7 @@ async def _on_xlsx(e) -> None:
         ui.notify("اختر ملف Excel بامتداد xlsx", type="negative")
         return
     STATE["xlsx"] = _save_input(name, data)
+    _remember()
     _show_chosen("xlsx")
     ui.notify(f"تم حفظ ملف الاستمارة: {name}", type="positive")
 
@@ -313,6 +314,7 @@ async def _on_zip(e) -> None:
         ui.notify("اختر ملف مضغوط للصور", type="negative")
         return
     STATE["zip"] = _save_input(name, data)
+    _remember()
     _show_chosen("zip")
     try:
         mk = _make_ids()

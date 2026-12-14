@@ -90,3 +90,23 @@ def test_photo_picker_shows_few_photos_until_search():
     # 400 phone photos from a 258 MB zip made the page reload (2026-12-14): show few until the user searches
     names = [f"p{i} - طالب.jpg" for i in range(300)]
     assert len(scr.filter_photo_names(names, "")) <= 40
+
+
+def test_sheet_and_zip_remembered_after_restart(tmp_path, monkeypatch):
+    # 2026-12-14: after a restart staff had to pick the form sheet and the 258 MB zip again
+    xlsx, zp = tmp_path / "form.xlsx", tmp_path / "photos.zip"
+    xlsx.write_bytes(b"x")
+    zp.write_bytes(b"z")
+    monkeypatch.setitem(scr.STATE, "data_dir", str(tmp_path))
+    monkeypatch.setitem(scr.STATE, "xlsx", str(xlsx))
+    monkeypatch.setitem(scr.STATE, "zip", str(zp))
+    scr._remember()
+    monkeypatch.setitem(scr.STATE, "xlsx", None)
+    monkeypatch.setitem(scr.STATE, "zip", None)
+    scr._restore_settings()
+    assert scr.STATE["xlsx"] == str(xlsx) and scr.STATE["zip"] == str(zp)
+    # a file deleted since is not restored
+    zp.unlink()
+    monkeypatch.setitem(scr.STATE, "zip", None)
+    scr._restore_settings()
+    assert scr.STATE["zip"] is None
