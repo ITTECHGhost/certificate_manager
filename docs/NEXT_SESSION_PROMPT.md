@@ -9,7 +9,6 @@ State: 2.6.8 BUILT 2026-12-14 (dist\release\2.6.8), not yet on the SERVER. It ha
   «سجل النشاط» tab, Excel export (RTL, same rows), logout.
 - Fixed 2026-12-14: api_client.clear_login() now POSTs /api/logout (before: no logout row, token
   stayed valid 12 h). 3 new tests in tests/test_login_token.py; full suite passes.
-- Not fixed: «انتهاء الجلسة» rows show the IP of the login that swept them, not the old PC.
 - AppServ mysqldump/mysql need --no-defaults (my.ini "no-beep").
 
 Next:

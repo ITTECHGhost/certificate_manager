@@ -539,7 +539,8 @@ Moved from cerebrum.md on 2026-11-20. Never read whole: grep for the file/featur
   POSTs /api/logout (2-3 s timeout, errors ignored, offline sign-out unchanged). On DEV: 0016 run; login_failed,
   login, session_expired, action (PUT /settings), Excel export and logout all checked against the DB.
   mysqldump/mysql from AppServ 5.7 fail on my.ini "no-beep": pass --no-defaults first.
-  «انتهاء الجلسة» rows show the IP of the login that swept them, not the old session's PC (not fixed).
+  «انتهاء الجلسة» rows carry the session's own client_ip (user_sessions.client_ip) - correct; 2026-12-15
+  re-check: the 127.0.0.1 seen was the old sessions' own IP on DEV, not a bug.
 - 2026-12-14 (DEV) «هويات الطلبة»: a photo uploaded or details fixed in «تعديل» lived only in memory; after a
   restart the auto (wrong) photo came back and the next generate overwrote the good card. Fixed: make_ids.save_fix
   writes corrections.xlsx / manual_photos/<email>.<ext> / matches.csv (old manual photo moved to manual_photos/old).
