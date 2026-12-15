@@ -43,3 +43,9 @@ ollback_0007_official_rankings.sql`. Applied on the DEV laptop's MySQL after a m
   Update.bat also publishes the client update; if its server step fails the client update is NOT published
   (likely why laptops were not offered the last update). pypi.org was unreachable during the build: wheels
   came from the local cache (same 16 as 2.6.7, idna 3.22).
+- 2026-12-15 (DEV laptop): 2.6.9 built (release commit 173e886): upload no-resend after 401, «مسح ورفع»,
+  role rights on archive/rankings/notes + per-user editor + backup/restore/templates/sync checks,
+  registration export = ID card form. 793 tests passed. dist\release\2.6.9: full
+  CertificateManagerUpdate-2.6.9.zip (144 MB) and _from_2.6.8 (21 MB, 11 server files). No migration.
+  SERVER on 2.6.6 (2.6.8 not installed yet): use the FULL zip folder by USB, Update.bat as Administrator
+  (it also runs 0016). After it: staff back from admin to their roles; re-save wrong own-screen lists.
