@@ -552,3 +552,10 @@ Moved from cerebrum.md on 2026-11-20. Never read whole: grep for the file/featur
   MultipartStream (Content-Length 137 MB, no bytes). Fixed: no resend when data has .read(); the 401
   detail reaches the dialog. Workaround on old clients: close the program, use Update.bat. Not tried on
   the SERVER laptop yet (ships in 2.6.9).
+- 2026-12-15 (DEV laptop, permission audit of every write route via the OpenAPI list):
+  PUT /api/enrollments/{id} (grade edit) matched no permission_guard rule (only /enrollments did);
+  fixed: ^/(api/)?enrollments for writes and reads, test_grade_edit_under_api_prefix_is_checked.
+  Still open (not fixed): /admin/restore and /admin/backup trust a personnel_id from the query
+  (_require_admin) instead of the login token; /sync replays offline writes with no per-action
+  permission check; /api/templates/upload+delete rely on admin_secret only. permission_enforce is
+  still false, so all of this only logs today.

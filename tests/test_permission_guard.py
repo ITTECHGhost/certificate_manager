@@ -25,6 +25,13 @@ def test_route_mapping():
     assert pg.required_for_route("POST", "/api/feedback") is None
 
 
+def test_grade_edit_under_api_prefix_is_checked():
+    # 2026-12-15 DEV audit: PUT /api/enrollments/{id} (grade edit) matched no rule at all
+    assert pg.required_for_route("PUT", "/api/enrollments/7") == "students:edit"
+    assert pg.required_for_route("PUT", "/enrollments/7") == "students:edit"
+    assert pg.required_for_read("GET", "/api/enrollments/7") == "students:view"
+
+
 def test_sp_mapping():
     assert pg.required_for_sp("DeleteStudent") == "students:delete"
     assert pg.required_for_sp("InsertGraduationOrder") == "orders:create"
