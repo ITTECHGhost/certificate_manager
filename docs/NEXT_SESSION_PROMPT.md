@@ -12,6 +12,7 @@ State: 2.6.8 BUILT 2026-12-14 (dist\release\2.6.8), not yet on the SERVER. It ha
 - AppServ mysqldump/mysql need --no-defaults (my.ini "no-beep").
 
 Next:
+0. Archive dialog «مسح ورفع» (scanner -> PDF -> same upload; cloud 2026-12-14): eye-check on DEV with MF270.
 1. SERVER: copy the FULL CertificateManagerUpdate-2.6.8 folder by USB, Update.bat as Administrator,
    check «Client update ... published» (it backs up the DB and runs 0016 itself), then a laptop offers 2.6.8.
    After 2.6.8: api_client no longer resends a streamed upload after 401 (ships in 2.6.9).
