@@ -227,10 +227,23 @@ def student_card(request, pk):
                   {"student": get_object_or_404(Student, pk=pk)})
 
 
-# Columns of the university e-mail sheet. TODO: replace with the real sample's columns.
-EXPORT_COLUMNS = [("name_ar", "الاسم بالعربية"), ("name_en", "الاسم بالإنكليزية"),
-                  ("department", "القسم"), ("national_id", "رقم البطاقة الوطنية"),
-                  ("phone", "رقم الهاتف")]
+# Same columns, in the same order and wording, as the Google Form «هويات الطلبة» (Responses),
+# so tools/student_ids/make_ids.py reads this file as it reads the form (decision 2026-12-15).
+# No photo or e-mail is kept here: those two columns stay empty.
+_FORM_STUDY_TYPES = {"morning": "الصباحية", "evening": "المسائية", "parallel": "الموازية"}
+EXPORT_COLUMNS = [
+    ("Timestamp", lambda s: timezone.localtime(s.created_at).replace(tzinfo=None)),
+    ("الاسم الطالب الرباعي بالعربي", lambda s: s.name_ar),
+    ("الاسم الطالب الرباعي بالانجليزي", lambda s: s.name_en),
+    ("مواليد الطالب", lambda s: s.birth_date),
+    ("القسم العلمي", lambda s: s.department),
+    ("نوع الدراسة", lambda s: _FORM_STUDY_TYPES.get(s.study_type, s.study_type)),
+    ("عنوان السكن", lambda s: s.address),
+    ("المرحلة الدراسية", lambda s: "الأولى"),   # registration = first-stage students
+    ("صورة شخصية للطالب", lambda s: ""),
+    ("رقم الهاتف", lambda s: s.phone),
+    ("Email Address", lambda s: ""),
+]
 
 
 def export_students_xlsx(students):
@@ -238,9 +251,9 @@ def export_students_xlsx(students):
     ws = wb.active
     ws.title = "students"
     ws.sheet_view.rightToLeft = True
-    ws.append([label for _, label in EXPORT_COLUMNS])
+    ws.append([label for label, _ in EXPORT_COLUMNS])
     for s in students:
-        ws.append([getattr(s, f) or "" for f, _ in EXPORT_COLUMNS])
+        ws.append([value(s) or "" for _, value in EXPORT_COLUMNS])
     buf = io.BytesIO()
     wb.save(buf)
     resp = HttpResponse(buf.getvalue(), content_type=(
