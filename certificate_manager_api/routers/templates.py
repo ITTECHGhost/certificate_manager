@@ -10,8 +10,10 @@ from datetime import datetime
 from pathlib import Path
 from typing import List, Dict, Any, Optional
 
-from fastapi import APIRouter, HTTPException, UploadFile, File, Form, Depends, status
+from fastapi import APIRouter, HTTPException, UploadFile, File, Form, Depends, Request, status
 from fastapi.responses import FileResponse
+
+from deps import get_db
 from pydantic import BaseModel
 
 logger = logging.getLogger("api.templates")
@@ -101,14 +103,30 @@ def download_template(template_name: str):
     )
 
 
+def _require_templates_right(request: Request, conn) -> None:
+    """Signed-in admin, or a user whose grants or role give «settings:templates» (the Settings ›
+    templates tab). 2026-12-15: admin_secret was accepted but never checked, so anyone with the
+    program could replace or delete a certificate template."""
+    import permission_guard
+    user = getattr(request.state, "user", None)
+    if not user or not user.get("id"):
+        raise HTTPException(status_code=403, detail="A signed-in user is required")
+    is_admin, keys = permission_guard.user_rights(conn, int(user["id"]))
+    if not is_admin and "settings:templates" not in keys:
+        raise HTTPException(status_code=403, detail="لا تملك صلاحية «settings:templates»")
+
+
 @router.post("/upload")
 async def upload_template(
+    request: Request,
     file: UploadFile = File(...),
-    admin_secret: Optional[str] = Form(None)
+    admin_secret: Optional[str] = Form(None),
+    conn=Depends(get_db),
 ):
     """
     Privileged endpoint to upload/replace a .docx certificate template or configuration file.
     """
+    _require_templates_right(request, conn)
     filename = file.filename or ""
     if not re.match(r"^[a-zA-Z0-9_\-\.\s\(\)]+\.(docx|json)$", filename, re.IGNORECASE):
         raise HTTPException(
@@ -146,8 +164,9 @@ async def upload_template(
 
 
 @router.delete("/{template_name}")
-def delete_template(template_name: str):
+def delete_template(request: Request, template_name: str, conn=Depends(get_db)):
     """Removes a .docx template. The file is moved to templets/.deleted/ (kept, never erased)."""
+    _require_templates_right(request, conn)
     if not re.match(r"^[a-zA-Z0-9_\-\.\s\(\)]+\.docx$", template_name, re.IGNORECASE):
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid template filename.")
     target_path = SERVER_TEMPLATES_DIR / template_name

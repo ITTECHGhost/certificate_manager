@@ -85,7 +85,7 @@ def _check(p: RankingPayload) -> None:
         raise HTTPException(422, "positions must be unique and start from 1")
 
 
-PAGE_PERMISSIONS = ("page:rankings",)   # same key the sidebar uses for the page
+PAGE_PERMISSIONS = ("page:rankings", "rankings:create", "rankings:edit")   # page or write right
 
 
 def _require_user(conn, personnel_id: Optional[int]) -> None:
@@ -107,7 +107,11 @@ def _require_user(conn, personnel_id: Optional[int]) -> None:
         granted = {r["permission_key"] for r in cur.fetchall()}
     finally:
         cur.close()
-    if not granted.intersection(PAGE_PERMISSIONS):
+    if granted.intersection(PAGE_PERMISSIONS):
+        return
+    import permission_guard   # a right given through the ROLE counts too (2026-12-15)
+    if not any(permission_guard.role_allows(conn, user["id"], user.get("personnel_role"), k)
+               for k in PAGE_PERMISSIONS):
         raise HTTPException(403, "No permission for official ranking lists")
 
 

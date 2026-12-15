@@ -313,8 +313,17 @@ def table_count(table_name: str, conn=Depends(get_db)):
 # Database Backup & Restore (runs mysqldump / mysql on the server)
 # ---------------------------------------------------------------------------
 
+def _require_signed_in_admin(request: Request, conn) -> None:
+    """The caller's LOGIN TOKEN must belong to an active admin (2026-12-15: a ?personnel_id= of
+    any admin was enough before). The query value is kept only so old clients still parse."""
+    user = getattr(request.state, "user", None)
+    if not user or not user.get("id"):
+        raise HTTPException(status_code=403, detail="Admin account required")
+    _require_admin(conn, int(user["id"]))
+
+
 @router.get("/admin/backup")
-def admin_backup(personnel_id: Optional[int] = Query(None), conn=Depends(get_db)):
+def admin_backup(request: Request, personnel_id: Optional[int] = Query(None), conn=Depends(get_db)):
     """Create a mysqldump of the database and stream it back as a .sql file."""
     import tempfile
     from pathlib import Path
@@ -322,7 +331,7 @@ def admin_backup(personnel_id: Optional[int] = Query(None), conn=Depends(get_db)
     from starlette.background import BackgroundTask
     from db import backup_db
 
-    _require_admin(conn, personnel_id)
+    _require_signed_in_admin(request, conn)
     fd, tmp_name = tempfile.mkstemp(suffix=".sql", prefix="cm_backup_")
     os.close(fd)
     try:
@@ -339,13 +348,14 @@ def admin_backup(personnel_id: Optional[int] = Query(None), conn=Depends(get_db)
 
 
 @router.post("/admin/restore")
-async def admin_restore(personnel_id: Optional[int] = Query(None), file: UploadFile = File(...), conn=Depends(get_db)):
+async def admin_restore(request: Request, personnel_id: Optional[int] = Query(None),
+                        file: UploadFile = File(...), conn=Depends(get_db)):
     """Restore the database from an uploaded .sql dump (admin only, replaces all data)."""
     import tempfile
     from pathlib import Path
     from db import restore_db
 
-    _require_admin(conn, personnel_id)
+    _require_signed_in_admin(request, conn)
     fd, tmp_name = tempfile.mkstemp(suffix=".sql", prefix="cm_restore_")
     try:
         with os.fdopen(fd, "wb") as out:

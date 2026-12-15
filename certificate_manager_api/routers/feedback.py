@@ -83,9 +83,13 @@ def _is_admin(person: dict, conn=None) -> bool:
     try:
         cur.execute("SELECT 1 FROM personnel_permissions WHERE personnel_id = %s "
                     "AND permission_key = 'page:feedback_manage' AND is_granted = 1", (person["id"],))
-        return cur.fetchone() is not None
+        if cur.fetchone() is not None:
+            return True
     finally:
         cur.close()
+    import permission_guard   # «إدارة الملاحظات» given through the ROLE counts too (2026-12-15)
+    return any(permission_guard.role_allows(conn, person["id"], person.get("personnel_role"), k)
+               for k in ("page:feedback_manage", "feedback:manage"))
 
 
 def _note(conn, feedback_id: int) -> dict:

@@ -744,7 +744,7 @@ class IssuedCertificatesScreen:
                     await send_signed(Path(files[0]).name, data, number)
 
                 UI.ghost_button("البحث", icon="search", on_click=find_scanners)
-                scan_btn = UI.primary_button("مسح ورفع", icon="document_scanner", on_click=scan_and_upload)
+                scan_btn = UI.secondary_button("مسح ورفع", icon="document_scanner", on_click=scan_and_upload)
             ui.timer(0.05, refresh, once=True)
         dialog.open()
 

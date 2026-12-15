@@ -11,6 +11,25 @@ from nicegui_ui.ui_components import UI
 log = logging.getLogger(__name__)
 
 
+_DEFAULT_PAGES = {"home", "students", "orders", "certificate", "issued_certs"}
+
+
+def role_pages_for(role_repo, uid, user_rec, all_page_keys) -> set:
+    """Screens a person gets from the role ASSIGNED to them (user_roles), shown in the per-user
+    editor when the person has no screens of their own. 2026-12-15: it read the old
+    personnel_role field («user» for almost everyone), so saving the editor fixed the 5 default
+    screens on the person and they lost the rest of their role's screens."""
+    if not user_rec:
+        return set(_DEFAULT_PAGES)
+    r_key = role_repo.get_user_role_id(uid, user_dict=user_rec) or "user"
+    role_rec = role_repo.get_by_id(r_key) or {}
+    if r_key == "admin":
+        return set(all_page_keys)
+    if role_rec.get("allowed_pages"):
+        return set(role_rec["allowed_pages"])
+    return set(_DEFAULT_PAGES)
+
+
 class RolesMixin:
     """Roles overview, full-page role editor and user permissions matrix (part of SettingsScreen)."""
 
@@ -602,19 +621,8 @@ class RolesMixin:
                 # Page accessibility checkboxes
                 user_pages = {k.replace("page:", "") for k in granted if k.startswith("page:")}
                 if not user_pages:
-                    # Inherit from assigned role
                     user_rec = next((p for p in personnel_list if p.get("id") == uid), None)
-                    if user_rec:
-                        r_key = user_rec.get("personnel_role") or "user"
-                        role_rec = self.role_repo.get_by_id(r_key)
-                        if role_rec and role_rec.get("allowed_pages"):
-                            user_pages = set(role_rec.get("allowed_pages"))
-                        elif r_key == "admin":
-                            user_pages = set(all_pages_map.keys())
-                        else:
-                            user_pages = {"home", "students", "orders", "certificate", "issued_certs"}
-                    else:
-                        user_pages = {"home", "students", "orders", "certificate", "issued_certs"}
+                    user_pages = role_pages_for(self.role_repo, uid, user_rec, all_pages_map.keys())
 
                 for pkey, cb in state["page_checkboxes"].items():
                     cb.value = (pkey in user_pages)

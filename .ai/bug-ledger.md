@@ -559,3 +559,16 @@ Moved from cerebrum.md on 2026-11-20. Never read whole: grep for the file/featur
   (_require_admin) instead of the login token; /sync replays offline writes with no per-action
   permission check; /api/templates/upload+delete rely on admin_secret only. permission_enforce is
   still false, so all of this only logs today.
+- 2026-12-15 (seen on the SERVER laptop: staff had to be made admin to reach their screens; fixed on DEV):
+  root causes - (1) routers with their own check read ONLY personnel_permissions, never the role:
+  issued_doc_files._require (archive signed copy), official_rankings._require_user, feedback._is_admin.
+  Now permission_guard.role_allows (role actions + «page:<x>» for the role's allowed_pages, admin role).
+  (2) Settings › per-user rights editor took screens from personnel_role («user» for almost all)
+  instead of the assigned role (user_roles); saving it fixed 5 default screens on the person, and
+  load_access lets a person's own page:* list REPLACE the role's screens. Fixed: role_pages_for().
+  People already saved with the wrong list keep it: open them in the per-user editor, untick all
+  screens, save -> they get the role's screens again.
+  Also closed: /admin/backup + /admin/restore need an admin LOGIN TOKEN (not ?personnel_id=);
+  /api/templates upload+delete need settings:templates (admin_secret was never checked);
+  /sync and /api/sync check each queued write (sync_permission; batch = all or nothing 403).
+  Tests: tests/test_role_rights.py. Server part needs the 2.6.9 server update to take effect.

@@ -33,7 +33,10 @@ def test_api_delete_moves_file_to_trash(tmp_path, monkeypatch):
     from routers import templates as r
     monkeypatch.setattr(r, "SERVER_TEMPLATES_DIR", tmp_path)
     _make(tmp_path, "x.docx")
-    assert r.delete_template("x.docx")["status"] == "success"
+    from types import SimpleNamespace
+    monkeypatch.setattr(r, "_require_templates_right", lambda request, conn: None)  # rights: test_role_rights
+    req = SimpleNamespace(state=SimpleNamespace(user={"id": 1, "role": "admin"}))
+    assert r.delete_template(req, "x.docx", conn=None)["status"] == "success"
     assert not (tmp_path / "x.docx").exists()
     assert len(list((tmp_path / ".deleted").iterdir())) == 1
-    assert r.delete_template("x.docx").get("already_absent")
+    assert r.delete_template(req, "x.docx", conn=None).get("already_absent")

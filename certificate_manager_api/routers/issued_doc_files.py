@@ -51,13 +51,19 @@ def _require(conn, personnel_id: Optional[int], key: Optional[str]) -> None:
         if str(user.get("personnel_role") or "").lower() == "admin":
             return
         if key is None:
+            import permission_guard   # the admin ROLE (user_roles) counts too
+            if permission_guard.role_allows(conn, user["id"], user.get("personnel_role"), None):
+                return
             raise HTTPException(403, "Admins only")
         cur.execute("SELECT permission_key FROM personnel_permissions "
                     "WHERE personnel_id = %s AND is_granted = 1", (personnel_id,))
         granted = {r["permission_key"] for r in cur.fetchall()}
     finally:
         cur.close()
-    if key not in granted:
+    if key in granted:
+        return
+    import permission_guard   # a right given through the ROLE counts too (2026-12-15)
+    if not permission_guard.role_allows(conn, user["id"], user.get("personnel_role"), key):
         raise HTTPException(403, "No permission for the documents archive")
 
 

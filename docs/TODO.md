@@ -44,5 +44,9 @@
 - [ ] (2026-12-09) Install 2.6.7 on the SERVER laptop once by hand (Update.bat from CertificateManagerUpdate-2.6.7); then check: card shows 2.6.7, warning gone, a small update uploads and installs from Settings.
 - [ ] (2026-12-09) Check on screen: upload boxes keep the chosen file (picture preview, zip icon), repair button, «الخادم مشغول باستلام ملف التحديث».
 - [ ] (2026-12-09) Turn on permission_enforce after reading the [perm audit] lines in the server log; tick the new keys in custom roles.
+  (2026-12-15, DEV) Role rights now count on archive/rankings/notes; per-user editor fixed; backup/restore,
+  templates, offline sync closed (bug-ledger). Next: 2.6.9 to the SERVER, then take admin back from the
+  staff you promoted, re-save anyone with a wrong own-screen list (untick all screens), check each role by
+  signing in as it, then permission_enforce=true.
 - [ ] (2026-12-09) Split rules per unit: each new unit (Finance, Legal…) gets its own folder + `CLAUDE.md` when it starts (registration_web done).
 - [ ] (2026-12-09) Copy the 8 year/semester templates with the photo box back (fixed copies made in a session scratchpad) into templets/, print-test, commit.

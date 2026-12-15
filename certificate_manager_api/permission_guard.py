@@ -134,23 +134,52 @@ def _load_rights(conn, user_id: int) -> tuple[bool, set]:
         cur.execute("SELECT permission_key FROM personnel_permissions WHERE personnel_id = %s "
                     "AND is_granted = 1", (user_id,))
         keys = {r["permission_key"] for r in cur.fetchall()}
-        role_id = None
-        try:
-            cur.execute("SELECT role_id FROM user_roles WHERE personnel_id = %s", (user_id,))
-            r = cur.fetchone()
-            role_id = (r or {}).get("role_id") or p.get("personnel_role")
-            if role_id == "admin":
-                return True, keys
-            cur.execute("SELECT allowed_actions FROM roles WHERE id = %s", (role_id,))
-            row = cur.fetchone()
-            if row and row.get("allowed_actions"):
-                raw = row["allowed_actions"]
-                keys |= set(json.loads(raw.decode() if isinstance(raw, (bytes, bytearray)) else raw))
-        except Exception:   # roles tables missing on an old DB: grants only
-            pass
-        return False, keys
+        is_admin, role_keys = _role_rights(cur, user_id, p.get("personnel_role"))
+        return is_admin, keys | role_keys
     finally:
         cur.close()
+
+
+def _json_list(raw) -> list:
+    if not raw:
+        return []
+    try:
+        val = json.loads(raw.decode() if isinstance(raw, (bytes, bytearray)) else raw)
+        return list(val) if isinstance(val, (list, tuple)) else []
+    except Exception:
+        return []
+
+
+def _role_rights(cur, user_id: int, personnel_role=None) -> tuple[bool, set]:
+    """(is_admin, keys) the user's ROLE gives: its allowed_actions plus «page:<x>» for each of its
+    allowed_pages (the role editor's screen boxes), so a right given through the role counts the
+    same as one given to the person. Role = user_roles row, else personnel_role."""
+    try:
+        cur.execute("SELECT role_id FROM user_roles WHERE personnel_id = %s", (user_id,))
+        r = cur.fetchone()
+        role_id = (r or {}).get("role_id") or personnel_role
+        if str(role_id or "").lower() == "admin":
+            return True, set()
+        if not role_id:
+            return False, set()
+        cur.execute("SELECT allowed_actions, allowed_pages FROM roles WHERE id = %s", (role_id,))
+        row = cur.fetchone() or {}
+        return False, (set(_json_list(row.get("allowed_actions")))
+                       | {f"page:{p}" for p in _json_list(row.get("allowed_pages"))})
+    except Exception:   # roles tables missing on an old DB: grants only
+        return False, set()
+
+
+def role_allows(conn, user_id: int, personnel_role, key: Optional[str]) -> bool:
+    """For routers with their own check (rankings, documents archive, notes): True when the user's
+    ROLE is admin, or gives `key` (None = admin only). Call it only after the person's own grants
+    said no (2026-12-15: those routers ignored the role, so staff needed admin)."""
+    cur = conn.cursor(dictionary=True, buffered=True)
+    try:
+        is_admin, keys = _role_rights(cur, int(user_id), personnel_role)
+    finally:
+        cur.close()
+    return is_admin or (key is not None and key in keys)
 
 
 _seen: set = set()

@@ -7,7 +7,7 @@ from datetime import datetime
 from typing import List, Dict, Any
 
 import mysql.connector
-from fastapi import APIRouter, HTTPException, Depends
+from fastapi import APIRouter, HTTPException, Depends, Request
 from pydantic import BaseModel
 
 from deps import (logger, get_db, decode_db_value, table_has_updated_at,
@@ -115,8 +115,37 @@ def _has_unresolved_temp_ref(payload: dict, id_map: dict) -> bool:
     return False
 
 
+def sync_permission(table_name: str, operation: str):
+    """Permission key one queued offline write needs (same keys as /sp/write), or None."""
+    import permission_guard
+    if table_name == "issued_certificates":
+        return "certificates:issue"
+    meta = TABLE_REGISTRY.get(table_name) or {}
+    op = str(operation or "").upper()
+    sp = (meta.get("delete_sp_name") if op == "DELETE" else
+          meta.get("update_sp_name") if op == "UPDATE" else None) or meta.get("sp_name")
+    if table_name.startswith("study_routine"):
+        return {"DELETE": "courses:delete", "UPDATE": "courses:edit"}.get(op, "courses:create")
+    if not sp:
+        return None
+    if op == "UPDATE" and sp.startswith("Insert"):
+        sp = "Update" + sp[len("Insert"):]
+    return permission_guard.required_for_sp(sp)
+
+
+def sync_refusal(conn, request, table_name: str, operation: str):
+    """None when the signed-in user may replay this offline write; else the refusal text.
+    2026-12-15: /sync replayed queued writes with no check. Audit mode (permission_enforce
+    false) only notes the key, like every other write."""
+    import permission_guard
+    user = getattr(getattr(request, "state", None), "user", None)
+    audit = getattr(request.state, "perm_audit", None) if user else None
+    return permission_guard.check(conn, user, sync_permission(table_name, operation),
+                                  f"sync {table_name} {operation}", audit)
+
+
 @router.post("/sync")
-def sync_offline_queue(payload: SyncPayload, conn=Depends(get_db)):
+def sync_offline_queue(request: Request, payload: SyncPayload, conn=Depends(get_db)):
     """
     Synchronize offline actions to MySQL one at a time.
 
@@ -137,6 +166,13 @@ def sync_offline_queue(payload: SyncPayload, conn=Depends(get_db)):
                     "queue_id": action.id, "table_name": action.table_name, "temp_id": action.temp_id,
                     "error": str(exc.detail),
                 })
+            continue
+        refused = sync_refusal(conn, request, action.table_name, action.operation)
+        if refused:
+            failed.append({
+                "queue_id": action.id, "table_name": action.table_name, "temp_id": action.temp_id,
+                "error": refused,
+            })
             continue
         if _has_unresolved_temp_ref(action.payload, id_map):
             failed.append({
@@ -519,7 +555,7 @@ def _apply_sync_actions(payload: SyncPayload, conn, id_map: dict) -> dict:
 
 @batch_router.post("/sync")
 @batch_router.post("/api/sync")
-def process_offline_sync_batch(payload: dict, conn=Depends(get_db)):
+def process_offline_sync_batch(request: Request, payload: dict, conn=Depends(get_db)):
     """
     Batch sync endpoint for pushing queued offline writes to MySQL.
     Processes queued actions in FIFO order, resolving parent temporary IDs
@@ -529,6 +565,10 @@ def process_offline_sync_batch(payload: dict, conn=Depends(get_db)):
     actions = payload.get("actions", [])
     if not actions:
         return {"status": "success", "id_map": {}}
+    for action in actions:        # all or nothing: check every right before writing anything
+        refused = sync_refusal(conn, request, action.get("table_name"), action.get("operation"))
+        if refused:
+            raise HTTPException(status_code=403, detail=refused)
 
     id_map = {}
     cur = conn.cursor(dictionary=True)
