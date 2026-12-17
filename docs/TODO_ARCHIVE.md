@@ -58,3 +58,9 @@
 - [x] (2026-12-08, 2.6.7) Server update card: during an upload «إصدار الخادم» shows «غير متاح (الخادم غير متصل)» — the 5 s status call fails while the upload uses the line; keep the last known state, say «مشغول باستلام الملف».
 - [x] (2026-12-08, 2.6.7) Every upload box: show what was chosen — image → small preview, zip/other → file icon + name (settings server update, student IDs, archive, imports…).
 - [x] (2026-12-08, 2.6.7: the server repairs/starts the task itself + button «إصلاح وتشغيل المهمة») Server update card: when «مهمة التحديث على الخادم لا تعمل», say how to fix it (Start-ScheduledTask) and offer to retry.
+
+## 2026-12-17
+- [x] (2026-12-17، طلب المستخدم، لاحقًا) هويات الطلبة — ترتيب خانات الرفع الأربع: صورتا الوجه الأمامي والخلفي في الأعلى (تُعرضان صغيرتين، نادرًا ما تتغيران) وتحتهما زر «تغيير» يفتح خانتي رفعهما؛ تحتها خانتا ملف الاستمارة (xlsx) وملف الصور (zip). `nicegui_screens/student_ids_screen.py` فقط، UI.
+- [x] (2026-12-17، DEV، السبب مؤكد على الملف الحقيقي) هويات الطلبة — صورة لم تُربط بطالبها ولا تظهر في البحث: اسم الملف فيه تطويل «ـ» وحركات «َ» (مثل «ايـَة سـَمير»).
+  السبب: (1) `make_ids.norm()` يحذف الحركات لكنه يُبقي التطويل (isalpha=True)، فتنزل المشابهة من 0.875 إلى 0.70 تحت حد الربط 0.85، ويفشل أيضًا تطابق الاسم الأول في «اختيار صورة أخرى». (2) بحث `filter_photo_names` يقارن النص حرفيًا دون أي توحيد، فلا «اية» ولا «سمير» يطابقان.
+  الخطة: أ) `norm()` يحذف التطويل والحركات (U+0640، U+064B–U+065F، U+0670) ويوحّد ی/ک الفارسيتين. ب) `filter_photo_names` يقارن `norm(query)` داخل `norm(name)` (مع بقاء المقارنة الحرفية للأرقام واللاتيني). ج) اختبارات بأسماء مصطنعة (لا بيانات حقيقية في git). د) قبل/بعد على الملف الحقيقي: عدد الصور المربوطة، والتأكد أن الربط اليدوي (matches.csv، manual_photos) لم يتغير. الملفات: `tools/student_ids/make_ids.py`، `nicegui_screens/student_ids_screen.py`، `tests/`.

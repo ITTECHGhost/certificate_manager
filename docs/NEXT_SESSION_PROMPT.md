@@ -17,8 +17,9 @@ Next:
    (backs up the DB, runs 0016, publishes the client update). Check a laptop is offered 2.6.9.
 2. Then: staff made admin back to their roles; wrong own-screen lists: per-user editor, untick all,
    save. Sign in as one person per role; after a few days of «ستُرفض» rows: permission_enforce=true.
-3. Units: mysqldump DEV, run 0017 on DEV, tick one unit for a non-admin, eye-check the sidebar;
-   next release carries 0017 (ask first). Then assign units to all, read [unit audit], unit_enforce=true.
+3. Units: 0017 ran on DEV 2026-12-17; tick one unit for a non-admin, eye-check sidebar; next release carries 0017.
 4. Scanner eye-check (الزجاج + المغذّي); «تعديل» restart check in student IDs.
+5. Student IDs (2026-12-17, DEV): tatweel/vowel marks fixed in matching + photo search (real files:
+   36 -> 37 auto-linked, nothing else changed); new layout (faces on top + «تغيير صورتي البطاقة»). Eye-check.
 Build: stash only data/roles_config.json + data/user_roles.json, build, pop.
 Rule from user (2026-12-14): ask before anything near a CLAUDE.md rule (secrets, DB writes, downloads).

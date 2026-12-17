@@ -109,9 +109,15 @@ FIX_FIELDS = (("name", "الاسم بالعربي"), ("name_en", "الاسم ب�
 
 
 def filter_photo_names(names: list, query: str, limit: int = PHOTO_GRID_LIMIT) -> list:
-    """Photo file names that contain the search text (case-insensitive), at most `limit`."""
+    """Photo file names that contain the search text, at most `limit`. Letters are compared after
+    make_ids.norm (no tatweel/vowel marks, أ=ا, ة=ه, no spaces), so «اية سمير» finds «ايـَة سـَمير»;
+    digits and other text still match as typed."""
     q = (query or "").strip().lower()
-    return [n for n in names if not q or q in n.lower()][:limit]
+    if not q:
+        return names[:limit]
+    norm = _make_ids().norm
+    nq = norm(q)
+    return [n for n in names if q in n.lower() or (nq and nq in norm(n))][:limit]
 
 
 def set_photo_choice(row: dict, name: str | None = None, data: bytes | None = None) -> None:
@@ -333,6 +339,8 @@ async def _on_image(e, prefix: str) -> None:
         return
     STATE[prefix] = _save_input(name, data, prefix=prefix)
     _show_chosen(prefix)
+    if _PREVIEWS.get(prefix) is not None:
+        _PREVIEWS[prefix].set_source(_card_src(STATE[prefix]) or "")
     _remember()
     ui.notify(f"تم حفظ صورة {'الوجه الأمامي' if prefix == 'front' else 'الوجه الخلفي'}", type="positive")
 
@@ -362,6 +370,16 @@ async def _read_files() -> None:
 
 
 _FILE_LABELS: dict = {}  # «الملف المختار: …» under each upload box
+_PREVIEWS: dict = {}     # small previews of the card's front and back faces
+
+
+def _card_src(path: str | None) -> str | None:
+    """data: URL of a saved card face (front/back image), or None when missing."""
+    if not path or not os.path.isfile(path):
+        return None
+    ext = os.path.splitext(path)[1].lower().lstrip(".")
+    with open(path, "rb") as f:
+        return f"data:image/{'jpeg' if ext in ('jpg', 'jpeg') else ext};base64," + base64.b64encode(f.read()).decode()
 
 
 def _show_chosen(key: str) -> None:
@@ -507,27 +525,42 @@ def build_student_ids_page() -> None:
         ui.label("اختر ملف الاستمارة (xlsx) وملف الصور (مضغوط) ثم اضبط التواريخ واضغط «قراءة الملفات».") \
             .classes("app-caption")
 
+        # 2026-12-17 (user): the card faces rarely change -> small previews on top with «تغيير» under
+        # them (upload boxes hidden until pressed, shown when a face is missing); the files of each
+        # batch (form sheet + photos zip) below.
+        with ui.row().classes("w-full gap-4 items-start"):
+            for key, title in (("front", "الوجه الأمامي"), ("back", "الوجه الخلفي")):
+                with ui.column().classes("items-center gap-1"):
+                    ui.label(title).classes("app-caption font-bold")
+                    _PREVIEWS[key] = ui.image(_card_src(STATE.get(key)) or "") \
+                        .classes("w-64 h-40 rounded border border-[var(--border-default)]") \
+                        .props("fit=contain")
+                    _FILE_LABELS[key] = ui.label("").classes("app-caption").props("dir=auto")
+                    _show_chosen(key)
+        faces_box = ui.row().classes("w-full gap-4 items-start")
+        faces_box.set_visibility(not (STATE.get("front") and STATE.get("back")))
+        with faces_box:
+            clear_when_done(ui.upload(label="صورة الوجه الأمامي", auto_upload=True,
+                                      on_upload=lambda e: _on_image(e, "front"))
+                            .props('accept=".png,.jpg,.jpeg" flat bordered').classes("flex-1 min-w-[260px]"))
+            clear_when_done(ui.upload(label="صورة الوجه الخلفي", auto_upload=True,
+                                      on_upload=lambda e: _on_image(e, "back"))
+                            .props('accept=".png,.jpg,.jpeg" flat bordered').classes("flex-1 min-w-[260px]"))
+        UI.ghost_button("تغيير صورتي البطاقة", icon="edit",
+                        on_click=lambda: faces_box.set_visibility(not faces_box.visible))
+
+        ui.separator()
         with ui.row().classes("w-full gap-4 items-start"):
             with ui.column().classes("flex-1 min-w-[260px]"):
                 clear_when_done(ui.upload(label="ملف الاستمارة (xlsx)", auto_upload=True,
                                           on_upload=_on_xlsx).props('accept=".xlsx" flat bordered').classes("w-full"))
                 _FILE_LABELS["xlsx"] = ui.label("").classes("app-caption font-bold").props("dir=auto")
                 _show_chosen("xlsx")
+            with ui.column().classes("flex-1 min-w-[260px]"):
                 clear_when_done(ui.upload(label="ملف الصور (مضغوط)", auto_upload=True,
                                           on_upload=_on_zip).props('accept=".zip" flat bordered').classes("w-full"))
                 _FILE_LABELS["zip"] = ui.label("").classes("app-caption font-bold").props("dir=auto")
                 _show_chosen("zip")
-            with ui.column().classes("flex-1 min-w-[260px]"):
-                clear_when_done(ui.upload(label="صورة الوجه الأمامي", auto_upload=True,
-                                          on_upload=lambda e: _on_image(e, "front"))
-                                .props('accept=".png,.jpg,.jpeg" flat bordered').classes("w-full"))
-                _FILE_LABELS["front"] = ui.label("").classes("app-caption font-bold").props("dir=auto")
-                _show_chosen("front")
-                clear_when_done(ui.upload(label="صورة الوجه الخلفي", auto_upload=True,
-                                          on_upload=lambda e: _on_image(e, "back"))
-                                .props('accept=".png,.jpg,.jpeg" flat bordered').classes("w-full"))
-                _FILE_LABELS["back"] = ui.label("").classes("app-caption font-bold").props("dir=auto")
-                _show_chosen("back")
 
         with ui.row().classes("w-full gap-4"):
             UI.text_input("تاريخ الإصدار (يوم/شهر/سنة)", value=STATE["issue"], placeholder="23/11/2026",

@@ -225,11 +225,14 @@ def check_photo(data):
     return img, why
 
 
-_TR = str.maketrans("أإآةىؤئ", "اااهيوي")
+_TR = str.maketrans("أإآةىؤئیک", "اااهيوييك")   # + Persian yeh/keheh
+# tatweel «ـ» counts as a letter in Python and the vowel marks «َ ُ ِ ّ ْ» are dropped by isalpha only
+# partly: names like «ايـَة سـَمير» (Google account names) then matched nothing (2026-12-17)
+_MARKS = re.compile("[ـً-ٰٟ]")
 
 
 def norm(s):
-    return "".join(c for c in str(s or "").lower().translate(_TR) if c.isalpha())
+    return "".join(c for c in _MARKS.sub("", str(s or "")).lower().translate(_TR) if c.isalpha())
 
 
 def uploader_of(n):

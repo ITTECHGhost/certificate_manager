@@ -110,3 +110,12 @@ def test_sheet_and_zip_remembered_after_restart(tmp_path, monkeypatch):
     monkeypatch.setitem(scr.STATE, "zip", None)
     scr._restore_settings()
     assert scr.STATE["zip"] is None
+
+
+def test_search_ignores_tatweel_and_vowel_marks():
+    # 2026-12-17: a Google account name «ايـَة سـَمير» was not found by «اية» or «سمير»
+    names = ["X1 - ايـَة سـَمير.png", "X2 - هدى علي.jpg", "IMG_2024 - زيد.jpg"]
+    assert scr.filter_photo_names(names, "اية") == ["X1 - ايـَة سـَمير.png"]
+    assert scr.filter_photo_names(names, "اية سمير") == ["X1 - ايـَة سـَمير.png"]
+    assert scr.filter_photo_names(names, "آيه") == ["X1 - ايـَة سـَمير.png"]
+    assert scr.filter_photo_names(names, "2024") == ["IMG_2024 - زيد.jpg"]

@@ -153,3 +153,10 @@ def test_photo_renamed_by_form_script_is_a_sure_match():
     r = [None, "احمد علي", "Ahmed Ali", None, None, None, None, None, "ahmed.ali99@gmail.com", ""]
     assert mk.match_score(r, "photos/ahmed.ali99@gmail.com_20261120-100500.jpg") == 1.0
     assert mk.match_score(r, "photos/sara.k@gmail.com_20261120-100500.jpg") < 0.6
+
+
+def test_marks_in_uploader_name_do_not_block_the_match():
+    # 2026-12-17 (DEV, real zip): «ايـَة سـَمير» scored 0.70 against «اية سمير دينار قاسم» (needs 0.85)
+    assert mk.norm("ايـَة سـَمير") == mk.norm("اية سمير") == "ايهسمير"
+    assert mk.norm("علی کریم") == mk.norm("علي كريم")
+    assert mk.sim(("اية سمير دينار قاسم", "Aya samer", ""), "ايـَة سـَمير") >= 0.85
