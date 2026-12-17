@@ -316,6 +316,10 @@ class MainAppShell:
                 for _key, _perm in (("student_ids", "student_ids:view"), ("reports", "reports:view")):
                     if app_session.can(_perm):
                         allowed_screen_keys.add(_key)
+                # 0017: the other unit's screens are hidden (admins keep all; server decides anyway)
+                if access and not access.get("is_admin") and app_session.role != "admin":
+                    from nicegui_ui.units import hidden_screens
+                    allowed_screen_keys -= hidden_screens(access.get("units"))
                 self.allowed_screens = allowed_screen_keys
 
                 for item in NAV_ITEMS:

@@ -143,6 +143,7 @@ from starlette.concurrency import run_in_threadpool  # noqa: E402
 _us.ENFORCE = bool(_json.load(open(APP_KEYS_FILE, encoding="utf-8-sig")).get("token_enforce", False))     if os.path.exists(APP_KEYS_FILE) else False
 import permission_guard as _pg  # noqa: E402
 _pg.ENFORCE = bool(_json.load(open(APP_KEYS_FILE, encoding="utf-8-sig")).get("permission_enforce", False))     if os.path.exists(APP_KEYS_FILE) else False
+_pg.UNIT_ENFORCE = bool(_json.load(open(APP_KEYS_FILE, encoding="utf-8-sig")).get("unit_enforce", False))     if os.path.exists(APP_KEYS_FILE) else False
 _pg.READ_ENFORCE = bool(_json.load(open(APP_KEYS_FILE, encoding="utf-8-sig")).get("permission_enforce_reads", False))     if os.path.exists(APP_KEYS_FILE) else False
 import activity_log as _al  # noqa: E402
 import asyncio as _asyncio  # noqa: E402
@@ -315,6 +316,7 @@ from routers.ranking_images import router as ranking_images_router  # noqa: E402
 from routers.feedback_images import router as feedback_images_router  # noqa: E402
 from routers.issued_doc_files import router as issued_doc_files_router  # noqa: E402
 from routers.feedback import router as feedback_router  # noqa: E402
+from routers.units import router as units_router  # noqa: E402
 
 app.include_router(system_router)               # /ping /health/db /sp/* /replica/* /table-count/* /admin/*
 app.include_router(sync_router)                 # POST /sync
@@ -340,6 +342,7 @@ app.include_router(ranking_images_router)       # /api/official-rankings/{id}/im
 app.include_router(feedback_images_router)      # /api/feedback/{id}/images* (0014)
 app.include_router(issued_doc_files_router)     # /api/issued-doc-files/*
 app.include_router(feedback_router)             # /api/feedback/*
+app.include_router(units_router)                # /units /personnel/{id}/units (0017)
 
 
 if __name__ == "__main__":

@@ -842,5 +842,17 @@
  [
   "DELETE",
   "/api/feedback/{feedback_id}"
+ ],
+ [
+  "GET",
+  "/units"
+ ],
+ [
+  "GET",
+  "/personnel/{person_id}/units"
+ ],
+ [
+  "PUT",
+  "/personnel/{person_id}/units"
  ]
 ]

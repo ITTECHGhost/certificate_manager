@@ -253,6 +253,19 @@ class PersonnelScreen:
                             on_change=lambda e: e.sender.set_text(_on_txt if e.value else _off_txt),
                         ).classes("text-sm font-bold app-text-primary")
 
+                        # 0017 units: which unit-only screens this person may open (shared screens: all)
+                        from nicegui_ui.units import UNIT_NAMES, fetch_person_units
+                        units_info = fetch_person_units(int(pid) if pid else 0)
+                        unit_boxes = {}
+                        if units_info and units_info.get("enabled"):
+                            init_units = set(units_info.get("units") or [])
+                            with ui.row().classes("w-full gap-6 items-center"):
+                                ui.label("الوحدة:").classes("text-sm font-bold app-text-primary")
+                                for code, name in UNIT_NAMES.items():
+                                    unit_boxes[code] = ui.checkbox(name, value=code in init_units).classes("text-sm")
+                        else:
+                            init_units = set()
+
                     # 2. Personal Info
                     with UI.card().classes("w-full p-5 gap-4 rounded-xl border border-[var(--border-default)] bg-[var(--bg-card)] shrink-0"):
                         ui.label("المعلومات الشخصية").classes("app-section-title")
@@ -400,6 +413,15 @@ class PersonnelScreen:
                                                 self.repo.set_password(int(pid), pwd, must_change=temp_pwd)
                                         app_session.refresh_access(int(pid))
                                     ui.notify("تم تعديل الكادر وتحديث صلاحيات الدور بنجاح", type="positive")
+                                saved_id = new_id if mode == "add" else pid
+                                chosen_units = {c for c, box in unit_boxes.items() if box.value}
+                                if unit_boxes and saved_id and is_online() and chosen_units != init_units:
+                                    from nicegui_ui.units import save_person_units
+                                    try:
+                                        save_person_units(int(saved_id), sorted(chosen_units))
+                                        app_session.refresh_access(int(saved_id))
+                                    except Exception as unit_err:
+                                        ui.notify(f"لم تُحفظ الوحدة: {unit_err}", type="warning", timeout=10000)
                                 self.show_list_view()
                             except OfflineModeError as err:
                                 ui.notify(str(err), type="warning")

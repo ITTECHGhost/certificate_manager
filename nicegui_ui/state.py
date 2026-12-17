@@ -10,6 +10,19 @@ from typing import Optional, Dict, Any
 log = logging.getLogger(__name__)
 
 
+def _fetch_units(uid) -> Optional[dict]:
+    """This user's units from the server (0017); None offline or on an older server."""
+    try:
+        from sync_engine import is_online
+        if not is_online():
+            return None
+        from nicegui_ui.units import fetch_person_units
+        return fetch_person_units(int(uid))
+    except Exception as exc:
+        log.warning("Could not read units of user %s: %s", uid, exc)
+        return None
+
+
 def log_state(tag: str, data: dict) -> None:
     """Log debug state snapshots to logger instead of dumping print blocks to terminal stdout."""
     try:
@@ -120,6 +133,8 @@ class UserSessionState:
             "user_permissions": sorted(user_perms),
             "permissions": sorted(user_perms | role_actions),
             "dept_scope": dept_scope,
+            # 0017 units (None = offline/old server); the sidebar hides the other unit's screens
+            "units": None if is_admin else _fetch_units(uid),
         }
         self.role = role_id
         return self.access

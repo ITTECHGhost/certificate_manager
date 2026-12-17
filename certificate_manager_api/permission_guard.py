@@ -25,6 +25,20 @@ logger = logging.getLogger("certificate_api")
 ENFORCE = False   # set from app_keys.json "permission_enforce" by main.py
 READ_ENFORCE = False   # set from app_keys.json "permission_enforce_reads" by main.py
 RIGHTS_TTL = 60        # seconds a user's rights are cached (a changed role applies within a minute)
+UNIT_ENFORCE = False   # set from app_keys.json "unit_enforce" by main.py (0017, 2026-12-15)
+
+# Units (docs/plans/split_student_affairs.md): a key whose area is listed here also needs the
+# person to belong to that unit (personnel_units). Areas not listed are shared: role keys only.
+# Keep in step with the client's nicegui_ui/units.py SCREEN_UNIT (tests/test_units.py checks).
+AREA_UNIT = {
+    "orders": "certificates", "certificates": "certificates", "issued_certs": "certificates",
+    "reports": "student_affairs", "student_ids": "student_affairs",
+}
+
+
+def unit_for_key(key: Optional[str]) -> Optional[str]:
+    """Unit that owns a permission key («orders:edit» -> certificates), or None (shared)."""
+    return AREA_UNIT.get(str(key or "").split(":", 1)[0])
 
 # (path regex, permission key for create/edit/delete) — first match wins.
 _ROUTES = [
@@ -182,6 +196,58 @@ def role_allows(conn, user_id: int, personnel_role, key: Optional[str]) -> bool:
     return is_admin or (key is not None and key in keys)
 
 
+_units_cache: dict = {}
+
+
+def forget_user(user_id: int) -> None:
+    """Drop one user's cached rights and units (after their units or grants were saved)."""
+    _rights_cache.pop(int(user_id), None)
+    _units_cache.pop(int(user_id), None)
+
+
+def user_units(conn, user_id: int) -> Optional[set]:
+    """Unit codes of one user, cached RIGHTS_TTL seconds; None when 0017 has not run (no check)."""
+    hit = _units_cache.get(user_id)
+    if hit and time.monotonic() - hit[0] < RIGHTS_TTL:
+        return hit[1]
+    cur = conn.cursor(dictionary=True, buffered=True)
+    try:
+        cur.execute("SELECT u.code FROM personnel_units pu JOIN units u ON u.id = pu.unit_id "
+                    "WHERE pu.personnel_id = %s AND pu.deleted_at IS NULL AND u.deleted_at IS NULL",
+                    (user_id,))
+        result = {r.get("code") for r in cur.fetchall() if r.get("code")}
+    except Exception as exc:
+        if getattr(exc, "errno", None) != 1146 and "doesn't exist" not in str(exc):
+            logger.warning(f"[unit] units of user {user_id} not read: {exc}")
+        result = None
+    finally:
+        cur.close()
+    _units_cache[user_id] = (time.monotonic(), result)
+    return result
+
+
+def _unit_refusal(conn, user: dict, key: str, what: str, would_refuse, enforce) -> Optional[str]:
+    """The person has the key; a unit-only key also needs their unit. Audit unless UNIT_ENFORCE
+    (reads: and permission_enforce_reads, passed in as enforce=False while it is off)."""
+    unit = unit_for_key(key)
+    if not unit:
+        return None
+    units = user_units(conn, int(user["id"]))
+    if units is None or unit in units:
+        return None
+    msg = f"هذه الشاشة لوحدة أخرى («{unit}»)"
+    if UNIT_ENFORCE and enforce is not False:
+        return msg
+    if would_refuse is not None:
+        would_refuse.append(f"unit:{unit}")
+    mark = (user["id"], f"unit:{unit}")
+    if mark not in _seen:
+        _seen.add(mark)
+        logger.warning(f"[unit audit] user {user['id']} {what} outside unit '{unit}' "
+                       f"(allowed; would be refused when unit_enforce=true)")
+    return None
+
+
 _seen: set = set()
 
 
@@ -192,8 +258,10 @@ def check(conn, user: Optional[dict], key: Optional[str], what: str,
     if not key or not user or not user.get("id"):
         return None
     is_admin, keys = user_rights(conn, int(user["id"]))
-    if is_admin or key in keys:
+    if is_admin:
         return None
+    if key in keys:
+        return _unit_refusal(conn, user, key, what, would_refuse, enforce)
     msg = f"لا تملك صلاحية «{key}»"
     if ENFORCE if enforce is None else enforce:
         return msg
